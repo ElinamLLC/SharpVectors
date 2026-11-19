@@ -309,6 +309,10 @@ namespace SharpVectors.Renderers.Wpf
 
             WpfSvgPaint strokePaint = new WpfSvgPaint(context, styleElm, CssConstants.PropStroke);
             Pen pen = strokePaint.GetPen(geometry, _setBrushOpacity);
+            if (pen != null && pen.LineJoin == PenLineJoin.Miter && HasImmediateBacktracking(geometry))
+            {
+                pen.LineJoin = PenLineJoin.Bevel;
+            }
 
             // By the SVG Specifications:
             // Keyword 'objectBoundingBox' should not be used when the geometry of the applicable 
@@ -430,13 +434,13 @@ namespace SharpVectors.Renderers.Wpf
                     //{
                     //    geometry = clipped;
                     //}
-                    //DrawingGroup clipMaskGroup = new DrawingGroup();
+                    DrawingGroup clipMaskGroup = new DrawingGroup();
 
                     Rect geometryBounds = geometry.Bounds;
 
                     if (clipGeom != null)
                     {   
-                        //clipMaskGroup.ClipGeometry = clipGeom;
+                        clipMaskGroup.ClipGeometry = clipGeom;
 
                         SvgUnitType clipUnits = this.ClipUnits;
                         if (clipUnits == SvgUnitType.ObjectBoundingBox)
@@ -480,6 +484,8 @@ namespace SharpVectors.Renderers.Wpf
                         DrawingBrush drawingBrush = maskBrush as DrawingBrush;
                         if (drawingBrush != null)
                         {
+                            ConvertMaskDrawingColors(drawingBrush.Drawing);
+
                             SvgUnitType maskUnits = this.MaskUnits;
                             SvgUnitType maskContentUnits = this.MaskContentUnits;
                             if (maskUnits == SvgUnitType.ObjectBoundingBox)
@@ -490,47 +496,16 @@ namespace SharpVectors.Renderers.Wpf
                                 {
                                     drawingBounds = transform.TransformBounds(drawingBounds);
                                 }
-                                DrawingGroup maskGroup = drawingBrush.Drawing as DrawingGroup;
-                                if (maskGroup != null)
-                                {
-                                    DrawingCollection maskDrawings = maskGroup.Children;
-                                    for (int i = 0; i < maskDrawings.Count; i++)
-                                    {
-                                        Drawing maskDrawing = maskDrawings[i];
-                                        GeometryDrawing maskGeomDraw = maskDrawing as GeometryDrawing;
-                                        if (maskGeomDraw != null)
-                                        {
-                                            if (maskGeomDraw.Brush != null)
-                                            {
-                                                ConvertColors(maskGeomDraw.Brush);
-                                            }
-                                            if (maskGeomDraw.Pen != null)
-                                            {
-                                                ConvertColors(maskGeomDraw.Pen.Brush);
-                                            }
-                                        }
-                                    }
-                                }
-
                                 if (maskContentUnits == SvgUnitType.ObjectBoundingBox)
                                 {
-                                    TransformGroup transformGroup = new TransformGroup();
+                                    drawingBrush.Viewbox = new Rect(0, 0, 1, 1);
+                                    drawingBrush.ViewboxUnits = BrushMappingMode.Absolute;
 
-                                    // Scale the clip region (at (0, 0)) and translate to the top-left corner of the target.
-                                    var scaleTransform = new ScaleTransform(drawingBounds.Width, drawingBounds.Height);
-                                    transformGroup.Children.Add(scaleTransform);
-                                    var translateTransform = new TranslateTransform(drawingBounds.X, drawingBounds.Y);
-                                    transformGroup.Children.Add(translateTransform);
+                                    drawingBrush.Viewport = drawingBounds;
+                                    drawingBrush.ViewportUnits = BrushMappingMode.Absolute;
 
-                                    Matrix scaleMatrix = new Matrix();
-                                    Matrix translateMatrix = new Matrix();
-
-                                    scaleMatrix.Scale(drawingBounds.Width, drawingBounds.Height);
-                                    translateMatrix.Translate(drawingBounds.X, drawingBounds.Y);
-
-                                    Matrix matrix = Matrix.Multiply(scaleMatrix, translateMatrix);
-                                    //maskBrush.Transform = transformGroup; 
-                                    maskBrush.Transform = new MatrixTransform(matrix); 
+                                    drawingBrush.Stretch = Stretch.Fill;
+                                    maskBrush.Transform = null;
                                 }
                                 else
                                 {
@@ -551,29 +526,16 @@ namespace SharpVectors.Renderers.Wpf
                                 }
                             }
 
-                            //var clipMaskGroup = new DrawingGroup();
-                            //clipMaskGroup.OpacityMask = maskBrush;
-
-                            //clipMaskGroup.Children.Add(drawing);
-                            //drawGroup.Children.Add(clipMaskGroup);
-                            drawGroup.Children.Add(drawing);
+                            clipMaskGroup.OpacityMask = maskBrush;
                         }
                         else
                         {
-                            var clipMaskGroup = new DrawingGroup();
-                            clipMaskGroup.Children.Add(drawing);
-                            clipMaskGroup.Opacity = 0;
-                            drawGroup.Children.Add(clipMaskGroup);
-                            //drawGroup.Children.Add(drawing);
+                            clipMaskGroup.OpacityMask = maskBrush;
                         }
                     }
-                    else
-                    {
-                        //var clipMaskGroup = new DrawingGroup();
-                        //clipMaskGroup.Children.Add(drawing);
-                        //drawGroup.Children.Add(clipMaskGroup);
-                        drawGroup.Children.Add(drawing);
-                    }
+
+                    clipMaskGroup.Children.Add(drawing);
+                    drawGroup.Children.Add(clipMaskGroup);
                 }
                 else
                 {
@@ -666,6 +628,10 @@ namespace SharpVectors.Renderers.Wpf
 
             WpfSvgPaint strokePaint = new WpfSvgPaint(context, styleElm, CssConstants.PropStroke);
             Pen pen = strokePaint.GetPen(geometry, _setBrushOpacity);
+            if (pen != null && pen.LineJoin == PenLineJoin.Miter && HasImmediateBacktracking(geometry))
+            {
+                pen.LineJoin = PenLineJoin.Bevel;
+            }
 
             // By the SVG Specifications:
             // Keyword 'objectBoundingBox' should not be used when the geometry of the applicable 
@@ -849,6 +815,8 @@ namespace SharpVectors.Renderers.Wpf
                         DrawingBrush drawingBrush = maskBrush as DrawingBrush;
                         if (drawingBrush != null)
                         {
+                            ConvertMaskDrawingColors(drawingBrush.Drawing);
+
                             SvgUnitType maskUnits = this.MaskUnits;
                             SvgUnitType maskContentUnits = this.MaskContentUnits;
                             if (maskUnits == SvgUnitType.ObjectBoundingBox)
@@ -859,47 +827,16 @@ namespace SharpVectors.Renderers.Wpf
                                 {
                                     drawingBounds = transform.TransformBounds(drawingBounds);
                                 }
-                                DrawingGroup maskGroup = drawingBrush.Drawing as DrawingGroup;
-                                if (maskGroup != null)
-                                {
-                                    DrawingCollection maskDrawings = maskGroup.Children;
-                                    for (int i = 0; i < maskDrawings.Count; i++)
-                                    {
-                                        Drawing maskDrawing = maskDrawings[i];
-                                        GeometryDrawing maskGeomDraw = maskDrawing as GeometryDrawing;
-                                        if (maskGeomDraw != null)
-                                        {
-                                            if (maskGeomDraw.Brush != null)
-                                            {
-                                                ConvertColors(maskGeomDraw.Brush);
-                                            }
-                                            if (maskGeomDraw.Pen != null)
-                                            {
-                                                ConvertColors(maskGeomDraw.Pen.Brush);
-                                            }
-                                        }
-                                    }
-                                }
-
                                 if (maskContentUnits == SvgUnitType.ObjectBoundingBox)
                                 {
-                                    TransformGroup transformGroup = new TransformGroup();
+                                    drawingBrush.Viewbox = new Rect(0, 0, 1, 1);
+                                    drawingBrush.ViewboxUnits = BrushMappingMode.Absolute;
 
-                                    // Scale the clip region (at (0, 0)) and translate to the top-left corner of the target.
-                                    var scaleTransform = new ScaleTransform(drawingBounds.Width, drawingBounds.Height);
-                                    transformGroup.Children.Add(scaleTransform);
-                                    var translateTransform = new TranslateTransform(drawingBounds.X, drawingBounds.Y);
-                                    transformGroup.Children.Add(translateTransform);
+                                    drawingBrush.Viewport = drawingBounds;
+                                    drawingBrush.ViewportUnits = BrushMappingMode.Absolute;
 
-                                    Matrix scaleMatrix = new Matrix();
-                                    Matrix translateMatrix = new Matrix();
-
-                                    scaleMatrix.Scale(drawingBounds.Width, drawingBounds.Height);
-                                    translateMatrix.Translate(drawingBounds.X, drawingBounds.Y);
-
-                                    Matrix matrix = Matrix.Multiply(scaleMatrix, translateMatrix);
-                                    //maskBrush.Transform = transformGroup; 
-                                    maskBrush.Transform = new MatrixTransform(matrix); 
+                                    drawingBrush.Stretch = Stretch.Fill;
+                                    maskBrush.Transform = null;
                                 }
                                 else
                                 {
@@ -936,7 +873,6 @@ namespace SharpVectors.Renderers.Wpf
                     drawGroup.Children.Add(drawing);
                 }  
             }
-
             // If this is not the child of a "marker", then try rendering a marker...
             if (!string.Equals(parentNode.LocalName, SvgConstants.TagMarker))
             {
@@ -973,10 +909,44 @@ namespace SharpVectors.Renderers.Wpf
         //==========================================================================
         private static float AlphaComposition(Color color)
         {
-            float max = Math.Max(Math.Max(color.ScR, color.ScG), color.ScB);
-            float min = Math.Min(Math.Min(color.ScR, color.ScG), color.ScB);
+            float luminance = (float)((0.2126 * color.ScR) + (0.7152 * color.ScG) + (0.0722 * color.ScB));
+            if (luminance < 0f)
+            {
+                luminance = 0f;
+            }
+            else if (luminance > 1f)
+            {
+                luminance = 1f;
+            }
 
-            return (min + max) / 2.0f;
+            float perceptualLuminance = (float)Math.Pow(luminance, (1.0 / 2.2));
+            float balancedLuminance = (float)((0.50 * luminance) + (0.50 * perceptualLuminance));
+
+            float alpha = color.ScA * balancedLuminance;
+            if (alpha < 0f)
+            {
+                alpha = 0f;
+            }
+            else if (alpha > 1f)
+            {
+                alpha = 1f;
+            }
+
+            return alpha;
+        }
+
+        private static float AlphaFromOpacity(Color color)
+        {
+            float alpha = color.ScA;
+            if (alpha < 0f)
+            {
+                alpha = 0f;
+            }
+            else if (alpha > 1f)
+            {
+                alpha = 1f;
+            }
+            return alpha;
         }
 
         //==========================================================================
@@ -1019,21 +989,14 @@ namespace SharpVectors.Renderers.Wpf
         }
 
         //==========================================================================
-        private static Color ConvertColor(Color color)
+        private static Color ConvertColor(Color color, bool useLuminanceAlpha)
         {
-            if (color != Colors.Transparent)
-            {
-                return color;
-            }
-
-            float max = Math.Max(Math.Max(color.ScR, color.ScG), color.ScB);
-            float min = Math.Min(Math.Min(color.ScR, color.ScG), color.ScB);
-
-            return Color.FromScRgb((min + max) / 2.0f, color.ScR, color.ScG, color.ScB);
+            float alpha = useLuminanceAlpha ? AlphaComposition(color) : AlphaFromOpacity(color);
+            return Color.FromScRgb(alpha, color.ScR, color.ScG, color.ScB);
         }
 
         //==========================================================================
-        private static void ConvertColors(Brush brush)
+        private static void ConvertColors(Brush brush, bool useLuminanceAlpha)
         {
             if (brush != null)
             {
@@ -1042,7 +1005,7 @@ namespace SharpVectors.Renderers.Wpf
 
                 if (DynamicCast.Cast(brush, out solidBrush))
                 {  
-                    solidBrush.Color = ConvertColor(solidBrush.Color);
+                    solidBrush.Color = ConvertColor(solidBrush.Color, useLuminanceAlpha);
                 }
                 else if (DynamicCast.Cast(brush, out gradientBrush))
                 {
@@ -1050,7 +1013,7 @@ namespace SharpVectors.Renderers.Wpf
 
                     foreach (GradientStop stop in stopColl)
                     {
-                        stop.Color = ConvertColor(stop.Color);
+                        stop.Color = ConvertColor(stop.Color, useLuminanceAlpha);
                     }
                 }
                 //else if (brush is DrawingBrush)
@@ -1062,6 +1025,141 @@ namespace SharpVectors.Renderers.Wpf
                     throw new NotSupportedException();
                 }
             }
+        }
+
+        private static void ConvertMaskDrawingColors(Drawing drawing)
+        {
+            if (drawing == null)
+            {
+                return;
+            }
+
+            DrawingGroup drawingGroup = drawing as DrawingGroup;
+            if (drawingGroup != null)
+            {
+                DrawingCollection children = drawingGroup.Children;
+                for (int i = 0; i < children.Count; i++)
+                {
+                    ConvertMaskDrawingColors(children[i]);
+                }
+                return;
+            }
+
+            GeometryDrawing geometryDrawing = drawing as GeometryDrawing;
+            if (geometryDrawing != null)
+            {
+                if (geometryDrawing.Brush != null)
+                {
+                    ConvertColors(geometryDrawing.Brush, true);
+                }
+                if (geometryDrawing.Pen != null)
+                {
+                    ConvertColors(geometryDrawing.Pen.Brush, true);
+                }
+            }
+        }
+
+        private static bool HasImmediateBacktracking(Geometry geometry)
+        {
+            if (geometry == null)
+            {
+                return false;
+            }
+
+            PathGeometry pathGeometry = geometry as PathGeometry;
+            if (pathGeometry == null)
+            {
+                pathGeometry = PathGeometry.CreateFromGeometry(geometry);
+            }
+            if (pathGeometry == null || pathGeometry.Figures == null || pathGeometry.Figures.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (PathFigure figure in pathGeometry.Figures)
+            {
+                Point previousPoint = figure.StartPoint;
+                Vector previousVector = new Vector();
+                bool hasPreviousVector = false;
+
+                foreach (PathSegment segment in figure.Segments)
+                {
+                    if (segment == null || !segment.IsStroked)
+                    {
+                        continue;
+                    }
+
+                    if (segment is LineSegment lineSegment)
+                    {
+                        Vector currentVector = lineSegment.Point - previousPoint;
+                        if (IsImmediateBacktracking(previousVector, currentVector, hasPreviousVector))
+                        {
+                            return true;
+                        }
+
+                        hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                        previousVector = currentVector;
+                        previousPoint = lineSegment.Point;
+                    }
+                    else if (segment is PolyLineSegment polyLineSegment)
+                    {
+                        foreach (Point currentPoint in polyLineSegment.Points)
+                        {
+                            Vector currentVector = currentPoint - previousPoint;
+                            if (IsImmediateBacktracking(previousVector, currentVector, hasPreviousVector))
+                            {
+                                return true;
+                            }
+
+                            hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                            previousVector = currentVector;
+                            previousPoint = currentPoint;
+                        }
+                    }
+                    else if (segment is BezierSegment bezier)
+                    {
+                        Vector currentVector = bezier.Point3 - previousPoint;
+                        hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                        previousVector = currentVector;
+                        previousPoint = bezier.Point3;
+                    }
+                    else if (segment is QuadraticBezierSegment quadraticBezier)
+                    {
+                        Vector currentVector = quadraticBezier.Point2 - previousPoint;
+                        hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                        previousVector = currentVector;
+                        previousPoint = quadraticBezier.Point2;
+                    }
+                    else if (segment is ArcSegment arc)
+                    {
+                        Vector currentVector = arc.Point - previousPoint;
+                        hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                        previousVector = currentVector;
+                        previousPoint = arc.Point;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsImmediateBacktracking(Vector previousVector, Vector currentVector, bool hasPreviousVector)
+        {
+            const double epsilon = 1e-9;
+
+            if (!hasPreviousVector || previousVector.LengthSquared <= epsilon || currentVector.LengthSquared <= epsilon)
+            {
+                return false;
+            }
+
+            double cross = previousVector.X * currentVector.Y - previousVector.Y * currentVector.X;
+            if (Math.Abs(cross) > epsilon)
+            {
+                return false;
+            }
+
+            double dot = previousVector.X * currentVector.X + previousVector.Y * currentVector.Y;
+            return dot < 0;
         }
 
         #endregion

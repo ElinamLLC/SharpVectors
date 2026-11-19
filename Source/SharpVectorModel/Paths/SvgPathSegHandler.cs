@@ -9,12 +9,14 @@ namespace SharpVectors.Dom.Svg
 
         private int _closedPath;
         private SvgPointF _startPoint;
+        private SvgPointF _subPathStart;
         private SvgPathSegList _pathList;
 
         public SvgPathSegHandler(SvgPathSegList pathList)
         {
             _closedPath     = 0;
             _startPoint     = new SvgPointF(0, 0);
+            _subPathStart   = new SvgPointF(0, 0);
             _isClosed       = false;
             _mayHaveCurves  = false;
             _pathList       = pathList;
@@ -37,6 +39,11 @@ namespace SharpVectors.Dom.Svg
         public void StartPath()
         {
             _pathList.Clear();
+            _closedPath   = 0;
+            _isClosed     = false;
+            _mayHaveCurves = false;
+            _startPoint   = new SvgPointF(0, 0);
+            _subPathStart = new SvgPointF(0, 0);
         }
 
         public void EndPath()
@@ -52,6 +59,7 @@ namespace SharpVectors.Dom.Svg
             SvgPointF endPoint = new SvgPointF(x, y);
             seg.Limits = new SvgPointF[] { _startPoint, endPoint };
             _startPoint = endPoint;
+            _subPathStart = endPoint;
 
             _pathList.AppendItem(seg);
         }
@@ -63,6 +71,7 @@ namespace SharpVectors.Dom.Svg
             SvgPointF endPoint = new SvgPointF(x + _startPoint.X, y + _startPoint.Y);
             seg.Limits = new SvgPointF[] { _startPoint, endPoint };
             _startPoint = endPoint;
+            _subPathStart = endPoint;
 
             _pathList.AppendItem(seg);
         }
@@ -75,7 +84,7 @@ namespace SharpVectors.Dom.Svg
 
             if (_pathList.Count >= 2)
             {
-                SvgPointF endPoint = _pathList[0].Limits[0];
+                SvgPointF endPoint = _subPathStart;
                 seg.Limits = new SvgPointF[] { endPoint, _startPoint };
                 _startPoint = endPoint;
             }

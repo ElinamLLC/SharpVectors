@@ -341,6 +341,9 @@ namespace WpfW3cSvgTestSuite
                 Brushes.LightPink,
                 Brushes.LightSteelBlue,
                 Brushes.LightSkyBlue,
+                Brushes.LightSkyBlue,
+                Brushes.LightSkyBlue,
+                Brushes.LightSkyBlue,
                 Brushes.LightSkyBlue
             };
 

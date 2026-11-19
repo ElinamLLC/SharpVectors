@@ -186,10 +186,17 @@ namespace SharpVectors.Dom.Css
                 }
 
                 // Validate syntax
-                if (!ValidateSelectorSyntax(analysis.Selector))
+                var syntaxIssues = new List<string>();
+                if (!ValidateSelectorSyntax(analysis.Selector, syntaxIssues))
                 {
                     analysis.IsValid = false;
                     analysis.SupportLevel = SelectorSupportLevel.Error;
+
+                    foreach (string issue in syntaxIssues)
+                    {
+                        analysis.Issues.Add(issue);
+                    }
+
                     analysis.Issues.Add("Selector has invalid syntax");
                 }
             }
@@ -288,44 +295,7 @@ namespace SharpVectors.Dom.Css
         /// </summary>
         private static List<string> SplitSelectors(string selectorText)
         {
-            var selectors = new List<string>();
-            var current = new System.Text.StringBuilder();
-            int parenDepth = 0;
-
-            foreach (char ch in selectorText)
-            {
-                if (ch == '(')
-                {
-                    parenDepth++;
-                    current.Append(ch);
-                }
-                else if (ch == ')')
-                {
-                    parenDepth--;
-                    current.Append(ch);
-                }
-                else if (ch == ',' && parenDepth == 0)
-                {
-                    var selector = current.ToString().Trim();
-                    if (selector.Length > 0)
-                    {
-                        selectors.Add(selector);
-                    }
-                    current.Clear();
-                }
-                else
-                {
-                    current.Append(ch);
-                }
-            }
-
-            var lastSelector = current.ToString().Trim();
-            if (lastSelector.Length > 0)
-            {
-                selectors.Add(lastSelector);
-            }
-
-            return selectors;
+            return CssSelectorTokenizer.SplitTopLevelSelectors(selectorText);
         }
 
         /// <summary>
@@ -345,7 +315,7 @@ namespace SharpVectors.Dom.Css
             score += Math.Max(0, typeMatches.Count - 1);
 
             // Count pseudo-classes and pseudo-elements
-            var pseudoMatches = Regex.Matches(selector, @":(:[a-z-]+|[a-z-]+)");
+            var pseudoMatches = Regex.Matches(selector, @":(:[a-z-]+|[a-z-]+)", RegexOptions.IgnoreCase);
             score += pseudoMatches.Count * 2;
 
             // Count attribute selectors
@@ -365,68 +335,210 @@ namespace SharpVectors.Dom.Css
         /// <summary>
         /// Basic validation of selector syntax.
         /// </summary>
-        private static bool ValidateSelectorSyntax(string selector)
+        private static bool ValidateSelectorSyntax(string selector, List<string> issues)
         {
+            bool isValid = true;
+
             if (string.IsNullOrWhiteSpace(selector))
+            {
+                issues.Add("Selector is empty");
                 return false;
+            }
+
+            string trimmedSelector = selector.Trim();
+            if (trimmedSelector.Length == 0)
+            {
+                issues.Add("Selector is empty");
+                return false;
+            }
 
             // Check for obvious issues
             if (selector.IndexOf('{') >= 0 || selector.IndexOf('}') >= 0)
-                return false;
+            {
+                issues.Add("Selector contains invalid '{' or '}' characters");
+                isValid = false;
+            }
 
             if (selector.IndexOf(';') >= 0)
-                return false;
+            {
+                issues.Add("Selector contains invalid ';' character");
+                isValid = false;
+            }
 
             // Check balanced brackets
-            if (!HasBalancedBrackets(selector))
-                return false;
+            if (!CssSelectorTokenizer.HasBalancedBrackets(selector))
+            {
+                issues.Add("Selector has unbalanced square brackets");
+                isValid = false;
+            }
 
             // Check balanced parentheses
-            if (!HasBalancedParentheses(selector))
-                return false;
-
-            foreach (Match match in CssXPathSelector.reSelector.Matches(selector))
+            if (!CssSelectorTokenizer.HasBalancedParentheses(selector))
             {
-                foreach (Capture pseudoClass in match.Groups["pseudoclass"].Captures)
+                issues.Add("Selector has unbalanced parentheses");
+                isValid = false;
+            }
+
+            // Check dangling combinators
+            char first = trimmedSelector[0];
+            if (first == '>' || first == '+' || first == '~')
+            {
+                issues.Add("Selector starts with an invalid combinator");
+                isValid = false;
+            }
+
+            char last = trimmedSelector[trimmedSelector.Length - 1];
+            if (last == '>' || last == '+' || last == '~')
+            {
+                issues.Add("Selector ends with an invalid combinator");
+                isValid = false;
+            }
+
+            if (!isValid)
+            {
+                return false;
+            }
+
+            List<CssSelectorTokenizer.PseudoClassToken> pseudoClasses = CssSelectorTokenizer.GetPseudoClasses(selector);
+
+            foreach (CssSelectorTokenizer.PseudoClassToken pseudoClass in pseudoClasses)
+            {
+                bool isNot = string.Equals(pseudoClass.Name, "not", StringComparison.OrdinalIgnoreCase);
+                bool isIs = string.Equals(pseudoClass.Name, "is", StringComparison.OrdinalIgnoreCase);
+                bool isWhere = string.Equals(pseudoClass.Name, "where", StringComparison.OrdinalIgnoreCase);
+                bool isHas = string.Equals(pseudoClass.Name, "has", StringComparison.OrdinalIgnoreCase);
+
+                if ((isNot || isIs || isWhere || isHas) && pseudoClass.Argument == null)
                 {
-                    if (string.Equals(pseudoClass.Value, ":not", StringComparison.OrdinalIgnoreCase))
+                    issues.Add($":{pseudoClass.Name.ToLowerInvariant()}() requires an argument");
+                    return false;
+                }
+
+                if (!(isNot || isIs || isWhere || isHas) || pseudoClass.Argument == null)
+                {
+                    continue;
+                }
+
+                string functionName = pseudoClass.Name.ToLowerInvariant();
+                string functionArgument = pseudoClass.Argument.Trim();
+
+                if (string.IsNullOrWhiteSpace(functionArgument))
+                {
+                    issues.Add($":{functionName}() argument cannot be empty");
+                    return false;
+                }
+
+                List<string> argumentSelectors = CssSelectorTokenizer.SplitTopLevelSelectors(functionArgument);
+                if (argumentSelectors.Count == 0)
+                {
+                    issues.Add($":{functionName}() argument cannot be empty");
+                    return false;
+                }
+
+                foreach (string argumentSelector in argumentSelectors)
+                {
+                    string trimmedArgumentSelector = argumentSelector.Trim();
+                    if (string.IsNullOrWhiteSpace(trimmedArgumentSelector))
+                    {
+                        issues.Add($":{functionName}() argument cannot be empty");
                         return false;
+                    }
+
+                    char selectorFirst = trimmedArgumentSelector[0];
+                    string selectorForValidation = trimmedArgumentSelector;
+                    if (isHas && (selectorFirst == '>' || selectorFirst == '+' || selectorFirst == '~'))
+                    {
+                        selectorForValidation = trimmedArgumentSelector.Substring(1).TrimStart();
+                        if (selectorForValidation.Length == 0)
+                        {
+                            issues.Add(":has() argument cannot be empty");
+                            return false;
+                        }
+                    }
+
+                    if (!isHas && (selectorFirst == '>' || selectorFirst == '+' || selectorFirst == '~'))
+                    {
+                        issues.Add($":{functionName}() argument cannot start with a combinator");
+                        return false;
+                    }
+
+                    List<CssSelectorTokenizer.SelectorPartToken> argumentSelectorParts = CssSelectorTokenizer.SplitSelectorParts(selectorForValidation);
+                    if (argumentSelectorParts.Count == 0)
+                    {
+                        issues.Add("Selector contains invalid or unsupported tokens");
+                        return false;
+                    }
+
+                    if (!isHas && (argumentSelectorParts.Count != 1 || !string.IsNullOrEmpty(argumentSelectorParts[0].Separator)))
+                    {
+                        issues.Add($":{functionName}() arguments with combinators are not supported");
+                        return false;
+                    }
+
+                    foreach (CssSelectorTokenizer.SelectorPartToken selectorPart in argumentSelectorParts)
+                    {
+                        CssSelectorTokenizer.SimpleSelectorToken simpleToken = CssSelectorTokenizer.ParseSimpleSelector(selectorPart.Selector);
+                        if (!simpleToken.IsValid)
+                        {
+                            issues.Add("Selector contains invalid or unsupported tokens");
+                            return false;
+                        }
+                    }
+
+                    if (isNot)
+                    {
+                        List<CssSelectorTokenizer.PseudoClassToken> nestedPseudoClasses = CssSelectorTokenizer.GetPseudoClasses(trimmedArgumentSelector);
+                        foreach (CssSelectorTokenizer.PseudoClassToken nestedPseudoClass in nestedPseudoClasses)
+                        {
+                            if (string.Equals(nestedPseudoClass.Name, "not", StringComparison.OrdinalIgnoreCase)
+                                && nestedPseudoClass.Argument != null)
+                            {
+                                issues.Add("Nested :not() is not supported");
+                                return false;
+                            }
+                        }
+                    }
                 }
             }
 
+            List<CssSelectorTokenizer.SelectorPartToken> selectorParts = CssSelectorTokenizer.SplitSelectorParts(selector);
+            if (selectorParts.Count == 0)
+            {
+                issues.Add("Selector does not contain a valid selector component");
+                return false;
+            }
+
+            bool foundSelectorComponent = false;
+            foreach (CssSelectorTokenizer.SelectorPartToken selectorPart in selectorParts)
+            {
+                CssSelectorTokenizer.SimpleSelectorToken simpleToken = CssSelectorTokenizer.ParseSimpleSelector(selectorPart.Selector);
+                if (!simpleToken.IsValid)
+                {
+                    issues.Add("Selector contains invalid or unsupported tokens");
+                    return false;
+                }
+
+                bool hasSelectorComponent =
+                    simpleToken.HasNamespace
+                    || !string.IsNullOrEmpty(simpleToken.Type)
+                    || !string.IsNullOrEmpty(simpleToken.Id)
+                    || simpleToken.Classes.Count > 0
+                    || simpleToken.Predicates.Count > 0
+                    || CssSelectorTokenizer.GetPseudoClasses(selectorPart.Selector).Count > 0;
+
+                if (hasSelectorComponent)
+                {
+                    foundSelectorComponent = true;
+                }
+            }
+
+            if (!foundSelectorComponent)
+            {
+                issues.Add("Selector does not contain a valid selector component");
+                return false;
+            }
+
             return true;
-        }
-
-        /// <summary>
-        /// Checks if square brackets are balanced.
-        /// </summary>
-        private static bool HasBalancedBrackets(string text)
-        {
-            int count = 0;
-            foreach (char ch in text)
-            {
-                if (ch == '[') count++;
-                else if (ch == ']') count--;
-
-                if (count < 0) return false;
-            }
-            return count == 0;
-        }
-
-        /// <summary>
-        /// Checks if parentheses are balanced.
-        /// </summary>
-        private static bool HasBalancedParentheses(string text)
-        {
-            int count = 0;
-            foreach (char ch in text)
-            {
-                if (ch == '(') count++;
-                else if (ch == ')') count--;
-
-                if (count < 0) return false;
-            }
-            return count == 0;
         }
 
         #endregion

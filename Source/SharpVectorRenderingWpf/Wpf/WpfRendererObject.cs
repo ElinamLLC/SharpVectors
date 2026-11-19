@@ -373,6 +373,12 @@ namespace SharpVectors.Renderers.Wpf
             {
                 geometry.Figures = PathFigureCollection.Parse(pathScript);
 
+                bool hasBacktracking = SmoothBacktrackingJoins(geometry);
+                if (hasBacktracking)
+                {
+                    return CreateGeometry(element);
+                }
+
                 // Note: PathFigureCollection.Parse() may return figures with zero bounds but still valid rendering
                 // instructions. We keep all figures to ensure complete SVG compliance.
                 // Some W3C SVGs and icons were being inappropriately filtered out before.
@@ -408,6 +414,136 @@ namespace SharpVectors.Renderers.Wpf
                     + " (" + ex.GetType().Name + "): " + ex.Message + " - Falling back to manual SVG path parsing.");
                 return CreateGeometry(element);
             }
+        }
+
+        private static bool SmoothBacktrackingJoins(PathGeometry geometry)
+        {
+            if (geometry == null || geometry.Figures == null || geometry.Figures.Count == 0)
+            {
+                return false;
+            }
+
+            bool hasBacktracking = false;
+
+            foreach (var figure in geometry.Figures)
+            {
+                Point previousPoint = figure.StartPoint;
+                Vector previousVector = new Vector();
+                bool hasPreviousVector = false;
+                LineSegment previousLineSegment = null;
+
+                foreach (var segment in figure.Segments)
+                {
+                    if (segment == null || !segment.IsStroked)
+                    {
+                        continue;
+                    }
+
+                    if (segment is LineSegment lineSegment)
+                    {
+                        Point currentPoint = lineSegment.Point;
+                        Vector currentVector = currentPoint - previousPoint;
+
+                        if (IsBacktracking(previousVector, currentVector, hasPreviousVector))
+                        {
+                            hasBacktracking = true;
+                            lineSegment.IsSmoothJoin = true;
+                            if (previousLineSegment != null)
+                            {
+                                previousLineSegment.IsSmoothJoin = true;
+                            }
+                        }
+
+                        hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                        previousVector = currentVector;
+                        previousPoint = currentPoint;
+                        previousLineSegment = lineSegment;
+                    }
+                    else if (segment is PolyLineSegment polyLineSegment)
+                    {
+                        bool shouldSmoothJoin = false;
+
+                        foreach (Point currentPoint in polyLineSegment.Points)
+                        {
+                            Vector currentVector = currentPoint - previousPoint;
+
+                            if (IsBacktracking(previousVector, currentVector, hasPreviousVector))
+                            {
+                                hasBacktracking = true;
+                                shouldSmoothJoin = true;
+                            }
+
+                            hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                            previousVector = currentVector;
+                            previousPoint = currentPoint;
+                        }
+
+                        if (shouldSmoothJoin)
+                        {
+                            polyLineSegment.IsSmoothJoin = true;
+                            if (previousLineSegment != null)
+                            {
+                                previousLineSegment.IsSmoothJoin = true;
+                            }
+                        }
+
+                        previousLineSegment = null;
+                    }
+                    else
+                    {
+                        Point currentPoint = previousPoint;
+
+                        if (segment is BezierSegment bezier)
+                        {
+                            currentPoint = bezier.Point3;
+                        }
+                        else if (segment is QuadraticBezierSegment quadraticBezier)
+                        {
+                            currentPoint = quadraticBezier.Point2;
+                        }
+                        else if (segment is ArcSegment arc)
+                        {
+                            currentPoint = arc.Point;
+                        }
+                        else if (segment is PolyBezierSegment polyBezier && polyBezier.Points.Count > 0)
+                        {
+                            currentPoint = polyBezier.Points[polyBezier.Points.Count - 1];
+                        }
+                        else if (segment is PolyQuadraticBezierSegment polyQuadratic && polyQuadratic.Points.Count > 0)
+                        {
+                            currentPoint = polyQuadratic.Points[polyQuadratic.Points.Count - 1];
+                        }
+
+                        Vector currentVector = currentPoint - previousPoint;
+                        hasPreviousVector = currentVector.LengthSquared > 1e-12;
+                        previousVector = currentVector;
+                        previousPoint = currentPoint;
+                        previousLineSegment = null;
+                    }
+                }
+
+            }
+
+            return hasBacktracking;
+        }
+
+        private static bool IsBacktracking(Vector previousVector, Vector currentVector, bool hasPreviousVector)
+        {
+            const double epsilon = 1e-9;
+
+            if (!hasPreviousVector || previousVector.LengthSquared <= epsilon || currentVector.LengthSquared <= epsilon)
+            {
+                return false;
+            }
+
+            double cross = previousVector.X * currentVector.Y - previousVector.Y * currentVector.X;
+            if (Math.Abs(cross) > epsilon)
+            {
+                return false;
+            }
+
+            double dot = previousVector.X * currentVector.X + previousVector.Y * currentVector.Y;
+            return dot < 0;
         }
 
         public Geometry CreateGeometry(SvgPathElement element)

@@ -16,7 +16,8 @@ namespace SharpVectors.Dom.Css
         #region Static members
 
         internal static readonly string NsPattern           = @"([A-Za-z\*][A-Za-z0-9]*)?\|";
-        internal static readonly string AttributeValueCheck = "(?<attname>(" + NsPattern + ")?[_a-zA-Z0-9\\-]+)\\s*(?<eqtype>[\\~\\^\\$\\*\\|]?)=\\s*(\"|\')?(?<attvalue>.*?)(\"|\')?";
+        internal static readonly string AttributeValueCheck = "(?<attname>(" + NsPattern + ")?[_a-zA-Z0-9\\-]+)\\s*(?<eqtype>[\\~\\^\\$\\*\\|]?)=\\s*(?:\"(?<attvalue_dq>(?:\\\\.|[^\"\\\\])*)\"|'(?<attvalue_sq>(?:\\\\.|[^'\\\\])*)'|(?<attvalue_u>[^\\]\\s]+))(?:\\s+(?<attflags>[iIsS]))?";
+        internal static readonly string PseudoClassArgumentsPattern = @"\((?:[^()""']+|""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|\([^()]*\))*\)";
 
         internal static readonly string RegexSelector = "(?<ns>" + NsPattern + ")?" +
             @"(?<type>([A-Za-z\*][A-Za-z0-9]*))?" +
@@ -27,8 +28,8 @@ namespace SharpVectors.Dom.Css
             @"|" +
             "(?<attributevaluecheck>" + AttributeValueCheck + ")" +
             @")\s*\])+)?" +
-            @"((?<pseudoclass>\:[a-z\-]+(\([^\)]+\))?)+)?" +
-            @"(?<pseudoelements>(\:\:[a-z\-]+)+)?" +
+            @"((?<pseudoclass>\:[A-Za-z\-]+(" + PseudoClassArgumentsPattern + @")?)+)?" +
+            @"(?<pseudoelements>(\:\:[A-Za-z\-]+)+)?" +
             @"(?<seperator>(\s*(\+|\>|\~)\s*)|(\s+))?";
 
         private static readonly string StyleRule = "^((?<selector>(" + RegexSelector + @")+)(\s*,\s*)?)+";

@@ -106,18 +106,8 @@ namespace SharpVectors.Renderers.Gdi
 					imageAttributes.Dispose();
 					return;
 				}
-				if (width > 0 && height > 0)
-				{
-					srcRect = new RectangleF(0, 0, width, height);
-				}
-                else
-                {
-                    SvgSvgElement svgEl = (SvgSvgElement)svgWnd.Document.RootElement;
 
-                    SvgSizeF size = svgEl.GetSize();
-
-                    srcRect = new RectangleF(new PointF(0, 0), new SizeF(size.Width, size.Height));
-                }
+                srcRect = GetSvgIntrinsicBounds(svgWnd, new RectangleF(0, 0, width, height));
             }
             else
 			{
@@ -214,7 +204,8 @@ namespace SharpVectors.Renderers.Gdi
                 }
                 else if (iElement.IsSvgImage && svgWnd != null)
                 {
-                    svgWnd.Resize((int)srcRect.Width, (int)srcRect.Height);
+                    svgWnd.Resize(Math.Max(1, (int)Math.Ceiling(srcRect.Width)),
+                        Math.Max(1, (int)Math.Ceiling(srcRect.Height)));
 
                     var currOffset = new PointF(graphics.Transform.OffsetX, graphics.Transform.OffsetY);
                     if (!currOffset.IsEmpty)
@@ -257,6 +248,35 @@ namespace SharpVectors.Renderers.Gdi
 	        return new Rectangle((int)Math.Round(rect.Left), (int)Math.Round(rect.Top), 
                 (int)Math.Round(rect.Width), (int)Math.Round(rect.Height));
 	    }
+
+        private static RectangleF GetSvgIntrinsicBounds(SvgWindow wnd, RectangleF fallbackBounds)
+        {
+            if (wnd != null)
+            {
+                SvgDocument doc = wnd.Document as SvgDocument;
+                SvgSvgElement svg = doc != null ? doc.RootElement as SvgSvgElement : null;
+                if (svg != null)
+                {
+                    SvgRect viewBox = svg.ViewBox.AnimVal as SvgRect;
+                    if (viewBox != null && viewBox.Width > 0 && viewBox.Height > 0)
+                    {
+                        return new RectangleF((float)viewBox.X, (float)viewBox.Y,
+                            (float)viewBox.Width, (float)viewBox.Height);
+                    }
+
+                    double width = svg.Width.AnimVal.Value;
+                    double height = svg.Height.AnimVal.Value;
+                    if (width > 0 && height > 0)
+                    {
+                        return new RectangleF(0f, 0f, (float)width, (float)height);
+                    }
+                }
+            }
+
+            return new RectangleF(0f, 0f,
+                Math.Max(1f, fallbackBounds.Width),
+                Math.Max(1f, fallbackBounds.Height));
+        }
 
         private SvgWindow GetSvgWindow(GdiGraphics graphics)
 		{

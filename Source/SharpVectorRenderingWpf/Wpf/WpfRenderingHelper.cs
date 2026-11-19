@@ -363,6 +363,7 @@ namespace SharpVectors.Renderers.Wpf
                 this.EndUseElement(useElement, hashCode);
                 return;
             }
+            XmlElement sourceRefEl = refEl;
             XmlElement refElParent = refEl.ParentNode as XmlElement;
             var siblingNode = refEl.PreviousSibling;
             if (siblingNode != null && siblingNode.NodeType == XmlNodeType.Whitespace)
@@ -378,14 +379,7 @@ namespace SharpVectors.Renderers.Wpf
 
                 if (importedNode != null)
                 {
-                    var importedSvgElement = importedNode as SvgElement;
-                    if (importedSvgElement != null)
-                    {
-                        importedSvgElement.Imported       = true;
-                        importedSvgElement.ImportNode     = refEl as SvgElement;
-                        importedSvgElement.ImportDocument = refEl.OwnerDocument as SvgDocument;
-                    }
-
+                    MarkImportedTree(importedNode, sourceRefEl, refEl.OwnerDocument as SvgDocument);
                     refEl = importedNode;
                 }
             }
@@ -393,6 +387,8 @@ namespace SharpVectors.Renderers.Wpf
             {
                 // For elements/nodes within the same document, clone it.
                 refEl = (XmlElement)refEl.CloneNode(true);
+
+                MarkImportedTree(refEl, sourceRefEl, sourceRefEl.OwnerDocument as SvgDocument);
             }
             // Reset any ID on the cloned/copied element to avoid duplication of IDs.
             //           refEl.SetAttribute("id", "");
@@ -455,6 +451,36 @@ namespace SharpVectors.Renderers.Wpf
             }
 
             this.EndUseElement(useElement, hashCode);
+        }
+
+        private static void MarkImportedTree(XmlElement clonedElement, XmlElement sourceElement, SvgDocument sourceDocument)
+        {
+            if (clonedElement == null || sourceElement == null || sourceDocument == null)
+            {
+                return;
+            }
+
+            SvgElement clonedSvgElement = clonedElement as SvgElement;
+            SvgElement sourceSvgElement = sourceElement as SvgElement;
+
+            if (clonedSvgElement != null && sourceSvgElement != null)
+            {
+                clonedSvgElement.Imported       = true;
+                clonedSvgElement.ImportNode     = sourceSvgElement;
+                clonedSvgElement.ImportDocument = sourceDocument;
+            }
+
+            int childCount = Math.Min(clonedElement.ChildNodes.Count, sourceElement.ChildNodes.Count);
+            for (int i = 0; i < childCount; i++)
+            {
+                XmlElement clonedChild = clonedElement.ChildNodes[i] as XmlElement;
+                XmlElement sourceChild = sourceElement.ChildNodes[i] as XmlElement;
+
+                if (clonedChild != null && sourceChild != null)
+                {
+                    MarkImportedTree(clonedChild, sourceChild, sourceDocument);
+                }
+            }
         }
 
         private void RenderElementChildren(ISvgElement svgElement)

@@ -143,6 +143,16 @@ namespace WpfW3cSvgTestSuite
             {
                 Rect drawingBounds = drawing.Bounds;
 
+                Drawing visualDrawing = drawing;
+                if (!drawingBounds.IsEmpty && (!drawingBounds.X.Equals(0) || !drawingBounds.Y.Equals(0)))
+                {
+                    DrawingGroup normalizedDrawing = new DrawingGroup();
+                    normalizedDrawing.Children.Add(drawing);
+                    normalizedDrawing.Transform = new TranslateTransform(-drawingBounds.X, -drawingBounds.Y);
+
+                    visualDrawing = normalizedDrawing;
+                }
+
                 if (_viewBoxWidth == 0 || _viewBoxHeight == 0)
                 {
                     _viewBoxWidth  = (int)svgDrawing.ActualHeight;
@@ -153,7 +163,7 @@ namespace WpfW3cSvgTestSuite
                 svgDrawing.Height     = double.NaN;
                 svgDrawing.RenderSize = new Size(_viewBoxWidth, _viewBoxHeight);
 
-                svgDrawing.Source     = new DrawingImage(drawing);
+                svgDrawing.Source     = new DrawingImage(visualDrawing);
 
                 if (bitmap != null && ((int)drawingBounds.Width < ImageWidth || (int)drawingBounds.Height < ImageHeight))
                 {

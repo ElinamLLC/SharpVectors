@@ -41,6 +41,20 @@ namespace SharpVectors.Csss.Tests
         }
 
         [Test]
+        public void AnalyzeSelector_WithCaseInsensitiveAttributeSelector_IsValid()
+        {
+            var analysis = CssSelectorValidator.Analyze("input[type='text' i]");
+            Assert.That(analysis.IsValid, Is.True);
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithCaseSensitiveAttributeSelector_IsValid()
+        {
+            var analysis = CssSelectorValidator.Analyze("input[type='text' s]");
+            Assert.That(analysis.IsValid, Is.True);
+        }
+
+        [Test]
         public void AnalyzeSelector_WithComplexSelector_IsValid()
         {
             var analysis = CssSelectorValidator.Analyze("div.container > p.text");
@@ -91,6 +105,14 @@ namespace SharpVectors.Csss.Tests
             var analysis = CssSelectorValidator.Analyze("li:not(.active)");
             Assert.That(analysis.IsValid, Is.True);
             Assert.That(analysis.PseudoClasses.Count, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithUppercaseNotPseudoClass_IsValid()
+        {
+            var analysis = CssSelectorValidator.Analyze("li:NOT(.active)");
+            Assert.That(analysis.IsValid, Is.True);
+            Assert.That(analysis.PseudoClasses, Has.Some.EqualTo(":not"));
         }
 
         #endregion
@@ -144,13 +166,52 @@ namespace SharpVectors.Csss.Tests
             Assert.That(analysis.SupportLevel, Is.EqualTo(CssSelectorValidator.SelectorSupportLevel.Modern));
         }
 
+        [TestCase("div:is", ":is() requires an argument")]
+        [TestCase("div:where", ":where() requires an argument")]
+        [TestCase("div:is()", ":is() argument cannot be empty")]
+        [TestCase("div:where()", ":where() argument cannot be empty")]
+        [TestCase("div:is(> .child)", ":is() argument cannot start with a combinator")]
+        [TestCase("div:where(.a > .child)", ":where() arguments with combinators are not supported")]
+        public void AnalyzeSelector_WithInvalidIsWhereArgument_HasSpecificIssue(string selector, string expectedIssue)
+        {
+            var analysis = CssSelectorValidator.Analyze(selector);
+
+            Assert.That(analysis.IsValid, Is.False);
+            Assert.That(analysis.Issues, Has.Some.EqualTo(expectedIssue));
+        }
+
         [Test]
         public void AnalyzeSelector_WithHasPseudoClass_DetectsModern()
         {
-            var analysis = CssSelectorValidator.Analyze("div:has(> .child)");
+            var analysis = CssSelectorValidator.Analyze("div:has(.child)");
             Assert.That(analysis.ModernFeatures.Count, Is.GreaterThan(0));
             Assert.That(analysis.ModernFeatures[0], Does.Contain("has"));
             Assert.That(analysis.SupportLevel, Is.EqualTo(CssSelectorValidator.SelectorSupportLevel.Modern));
+        }
+
+        [TestCase("div:has", ":has() requires an argument")]
+        [TestCase("div:has()", ":has() argument cannot be empty")]
+        public void AnalyzeSelector_WithInvalidHasArgument_HasSpecificIssue(string selector, string expectedIssue)
+        {
+            var analysis = CssSelectorValidator.Analyze(selector);
+
+            Assert.That(analysis.IsValid, Is.False);
+            Assert.That(analysis.Issues, Has.Some.EqualTo(expectedIssue));
+        }
+
+        [TestCase("div:has(.a > .child)")]
+        [TestCase("div:has(.a .child)")]
+        [TestCase("div:has(.a + .child)")]
+        [TestCase("div:has(.a ~ .child)")]
+        [TestCase("div:has(> .child)")]
+        [TestCase("div:has(+ .child)")]
+        [TestCase("div:has(~ .child)")]
+        public void AnalyzeSelector_WithHasChildOrDescendantCombinator_IsValid(string selector)
+        {
+            var analysis = CssSelectorValidator.Analyze(selector);
+
+            Assert.That(analysis.IsValid, Is.True);
+            Assert.That(analysis.PseudoClasses, Has.Some.EqualTo(":has"));
         }
 
         #endregion
@@ -233,6 +294,75 @@ namespace SharpVectors.Csss.Tests
             Assert.That(analysis.IsValid, Is.False);
         }
 
+        [Test]
+        public void AnalyzeSelector_WithDanglingCombinator_IsInvalid()
+        {
+            var analysis = CssSelectorValidator.Analyze("div >");
+            Assert.That(analysis.IsValid, Is.False);
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithInvalidToken_IsInvalid()
+        {
+            var analysis = CssSelectorValidator.Analyze("div@@@");
+            Assert.That(analysis.IsValid, Is.False);
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithBareNotPseudoClass_HasSpecificIssue()
+        {
+            var analysis = CssSelectorValidator.Analyze("div:not");
+
+            Assert.That(analysis.IsValid, Is.False);
+            Assert.That(analysis.Issues, Has.Some.EqualTo(":not() requires an argument"));
+            Assert.That(analysis.Issues, Has.Some.EqualTo("Selector has invalid syntax"));
+        }
+
+        [TestCase("div:not(:not(.active))", "Nested :not() is not supported")]
+        [TestCase("div:not(> .child)", ":not() argument cannot start with a combinator")]
+        [TestCase("div:not(.active > .child)", ":not() arguments with combinators are not supported")]
+        public void AnalyzeSelector_WithInvalidNotArgument_HasSpecificIssue(string selector, string expectedIssue)
+        {
+            var analysis = CssSelectorValidator.Analyze(selector);
+
+            Assert.That(analysis.IsValid, Is.False);
+            Assert.That(analysis.Issues, Has.Some.EqualTo(expectedIssue));
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithNotSelectorList_IsValid()
+        {
+            var analysis = CssSelectorValidator.Analyze("div:not(.active, .disabled)");
+
+            Assert.That(analysis.IsValid, Is.True);
+            Assert.That(analysis.PseudoClasses, Has.Some.EqualTo(":not"));
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithUnclosedQuote_IsInvalid()
+        {
+            var analysis = CssSelectorValidator.Analyze("div[data='unterminated]");
+
+            Assert.That(analysis.IsValid, Is.False);
+            Assert.That(analysis.Issues, Has.Some.EqualTo("Selector has invalid syntax"));
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithBracketInQuotedAttributeValue_IsValid()
+        {
+            var analysis = CssSelectorValidator.Analyze("div[data='a]b']");
+
+            Assert.That(analysis.IsValid, Is.True);
+        }
+
+        [Test]
+        public void AnalyzeSelector_WithParenthesisInQuotedPseudoArgument_IsValid()
+        {
+            var analysis = CssSelectorValidator.Analyze("div:contains(\"a)b\")");
+
+            Assert.That(analysis.IsValid, Is.True);
+        }
+
         #endregion
 
         #region Multiple Selector Tests
@@ -252,6 +382,15 @@ namespace SharpVectors.Csss.Tests
         {
             var results = CssSelectorValidator.AnalyzeSelectors("div:is(.a, .b), span");
             Assert.That(results.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void AnalyzeSelectors_WithCommaInAttributeValue_HandlesCorrectly()
+        {
+            var results = CssSelectorValidator.AnalyzeSelectors("div[data-values='a,b'], span");
+            Assert.That(results.Count, Is.EqualTo(2));
+            Assert.That(results[0].IsValid, Is.True);
+            Assert.That(results[1].IsValid, Is.True);
         }
 
         #endregion

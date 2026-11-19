@@ -804,20 +804,6 @@ namespace WpfSvgTestBox
             dlg.XmlText = converter.Save();
 
             dlg.ShowDialog();
-
-            //var wpfSettings = new WpfDrawingSettings();
-            //wpfSettings.IncludeRuntime = false;
-            //wpfSettings.TextAsGeometry = false;
-
-            //wpfSettings.PixelWidth = 120;
-            //wpfSettings.PixelHeight = 120;
-
-            //var converter = new ImageSvgConverter(wpfSettings);
-            //converter.Convert(@"D:\Visual Studio\Workspaces\SharpVectors\DocFx\images\about.svg");
-            //converter.Convert(@"D:\Visual Studio\Workspaces\SharpVectors\DocFx\images\area_chart.svg");
-            //converter.Convert(@"D:\Visual Studio\Workspaces\SharpVectors\DocFx\images\crystal_oscillator.svg");
-
-            //Clipboard.SetText(converter.Convert(@"C:\Users\Paul Selormey\Desktop\icons2"), TextDataFormat.UnicodeText);
         }
 
         private void OnCopyXamlClicked(object sender, RoutedEventArgs e)

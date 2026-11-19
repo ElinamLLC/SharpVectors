@@ -5,6 +5,7 @@ using System.Net;
 using System.Xml;
 using System.Diagnostics;
 using System.Globalization;
+using System.Collections.Generic;
 
 namespace SharpVectors.Dom.Svg
 {
@@ -149,73 +150,94 @@ namespace SharpVectors.Dom.Svg
                     if (parentWindow != null)
                     {
                         var baseUrls = parentWindow.BaseUrls;
+                        List<string> trackedUrls = null;
 
                         string absoluteUri = _uriReference.AbsoluteUri;
                         Uri svgUri = new Uri(absoluteUri, UriKind.Absolute);
                         if (baseUrls != null && svgUri.IsAbsoluteUri)
                         {
-                            var temp = svgUri.ToString();
-                            if (baseUrls.Contains(svgUri.AbsoluteUri) || baseUrls.Contains(svgUri.ToString()))
+                            trackedUrls = new List<string>(3);
+                            trackedUrls.Add(svgUri.AbsoluteUri);
+                            trackedUrls.Add(svgUri.ToString());
+                            if (svgUri.IsFile)
                             {
-                                return null;
+                                trackedUrls.Add(svgUri.LocalPath);
                             }
-                            if (svgUri.IsFile && baseUrls.Contains(svgUri.LocalPath))
-                            {
-                                return null;
-                            }
-                        }
 
-                        SvgWindow wnd = parentWindow.CreateOwnedWindow(
-                            (long)Width.AnimVal.Value, (long)Height.AnimVal.Value);
-
-                        SvgDocument doc = new SvgDocument(wnd);
-                        doc.Static = true;
-                        doc.ExternalResourcesAccessMode = OwnerDocument.ExternalResourcesAccessMode;
-                        doc.CanUseBitmap = OwnerDocument.CanUseBitmap;
-                        wnd.Document = doc;
-
-                        if (!parentWindow.CanLoadImageResource(svgUri))
-                        {
-                            return null;
-                        }
-                        if (svgUri.IsFile)
-                        {
-                            if (!File.Exists(svgUri.LocalPath))
+                            for (int i = 0; i < trackedUrls.Count; i++)
                             {
-                                Debug.WriteLine("Image file does not exist; " + svgUri.LocalPath);
-                                return null;
-                            }
-                            string fileExt = Path.GetExtension(svgUri.LocalPath);
-                            if (string.Equals(fileExt, SvgConstants.FileExtZ, StringComparison.OrdinalIgnoreCase))
-                            {
-                                using (var fileStream = File.OpenRead(svgUri.LocalPath))
+                                string trackedUrl = trackedUrls[i];
+                                if (baseUrls.Contains(trackedUrl))
                                 {
-                                    using (GZipStream zipStream = new GZipStream(fileStream, CompressionMode.Decompress))
+                                    return null;
+                                }
+                            }
+
+                            for (int i = 0; i < trackedUrls.Count; i++)
+                            {
+                                baseUrls.Add(trackedUrls[i]);
+                            }
+                        }
+                        try
+                        {
+                            SvgWindow wnd = parentWindow.CreateOwnedWindow(
+                                (long)Width.AnimVal.Value, (long)Height.AnimVal.Value);
+
+                            SvgDocument doc = new SvgDocument(wnd);
+                            doc.Static = true;
+                            doc.ExternalResourcesAccessMode = OwnerDocument.ExternalResourcesAccessMode;
+                            doc.CanUseBitmap = OwnerDocument.CanUseBitmap;
+                            wnd.Document = doc;
+
+                            if (!parentWindow.CanLoadImageResource(svgUri))
+                            {
+                                return null;
+                            }
+                            if (svgUri.IsFile)
+                            {
+                                if (!File.Exists(svgUri.LocalPath))
+                                {
+                                    Debug.WriteLine("Image file does not exist; " + svgUri.LocalPath);
+                                    return null;
+                                }
+                                string fileExt = Path.GetExtension(svgUri.LocalPath);
+                                if (string.Equals(fileExt, SvgConstants.FileExtZ, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    using (var fileStream = File.OpenRead(svgUri.LocalPath))
                                     {
-                                        doc.Load(absoluteUri, zipStream);
+                                        using (GZipStream zipStream = new GZipStream(fileStream, CompressionMode.Decompress))
+                                        {
+                                            doc.Load(absoluteUri, zipStream);
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    using (Stream resStream = File.OpenRead(svgUri.LocalPath))
+                                    {
+                                        doc.Load(absoluteUri, resStream);
                                     }
                                 }
                             }
                             else
                             {
-                                using (Stream resStream = File.OpenRead(svgUri.LocalPath))
+                                using (Stream resStream = _uriReference.ReferencedResource.GetResponseStream())
                                 {
                                     doc.Load(absoluteUri, resStream);
                                 }
                             }
-
-                            if (baseUrls != null) baseUrls.Add(svgUri.ToString());
+                            return wnd;
                         }
-                        else
+                        finally
                         {
-                            using (Stream resStream = _uriReference.ReferencedResource.GetResponseStream())
+                            if (baseUrls != null && trackedUrls != null)
                             {
-                                doc.Load(absoluteUri, resStream);
+                                for (int i = 0; i < trackedUrls.Count; i++)
+                                {
+                                    baseUrls.Remove(trackedUrls[i]);
+                                }
                             }
-
-                            if (baseUrls != null) baseUrls.Add(absoluteUri);
                         }
-                        return wnd;
                     }
                 }
 

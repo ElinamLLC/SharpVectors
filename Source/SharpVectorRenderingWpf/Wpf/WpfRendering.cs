@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 using SharpVectors.Dom;
 using SharpVectors.Dom.Css;
@@ -337,7 +338,8 @@ namespace SharpVectors.Renderers.Wpf
 
             // see http://www.w3.org/TR/SVG/masking.html#OverflowAndClipProperties 
             if (localName.Equals("svg", comparer) || localName.Equals("marker", comparer) ||
-                localName.Equals("symbol", comparer) || localName.Equals("pattern", comparer))
+                localName.Equals("symbol", comparer) || localName.Equals("pattern", comparer) ||
+                localName.Equals("image", comparer))
             {
                 // check overflow property
                 var overflow = _svgElement.GetComputedCssValue("overflow", string.Empty) as CssValue;
@@ -363,32 +365,50 @@ namespace SharpVectors.Renderers.Wpf
                     if (string.Equals(sOverflow, CssConstants.ValHidden, comparer) || string.Equals(sOverflow, "scroll", comparer))
                     {
                         Rect clipRect = Rect.Empty;
+                        Rect baseClipRect = Rect.Empty;
+                        if (localName.Equals("svg", comparer))
+                        {
+                            ISvgSvgElement svgElement = (ISvgSvgElement)_svgElement;
+                            SvgRect viewPort = svgElement.Viewport as SvgRect;
+                            baseClipRect = WpfConvert.ToRect(viewPort);
+                        }
+                        else if (localName.Equals("image", comparer))
+                        {
+                            SvgImageElement imageElement = _svgElement as SvgImageElement;
+                            if (imageElement != null)
+                            {
+                                baseClipRect = new Rect(
+                                    imageElement.X.AnimVal.Value,
+                                    imageElement.Y.AnimVal.Value,
+                                    imageElement.Width.AnimVal.Value,
+                                    imageElement.Height.AnimVal.Value);
+                            }
+                        }
+
                         if (clip != null && clip.PrimitiveType == CssPrimitiveType.Rect)
                         {
-                            if (localName.Equals("svg", comparer))
+                            if (baseClipRect != Rect.Empty)
                             {
-                                ISvgSvgElement svgElement = (ISvgSvgElement)_svgElement;
-                                SvgRect viewPort = svgElement.Viewport as SvgRect;
-                                clipRect = WpfConvert.ToRect(viewPort);
+                                clipRect = baseClipRect;
+                                double originalRight = clipRect.Right;
+                                double originalBottom = clipRect.Bottom;
                                 ICssRect clipShape = (CssRect)clip.GetRectValue();
                                 if (clipShape.Top.PrimitiveType != CssPrimitiveType.Ident)
                                     clipRect.Y += clipShape.Top.GetFloatValue(CssPrimitiveType.Number);
                                 if (clipShape.Left.PrimitiveType != CssPrimitiveType.Ident)
                                     clipRect.X += clipShape.Left.GetFloatValue(CssPrimitiveType.Number);
                                 if (clipShape.Right.PrimitiveType != CssPrimitiveType.Ident)
-                                    clipRect.Width = (clipRect.Right - clipRect.X) - clipShape.Right.GetFloatValue(CssPrimitiveType.Number);
+                                    clipRect.Width = (originalRight - clipRect.X) - clipShape.Right.GetFloatValue(CssPrimitiveType.Number);
                                 if (clipShape.Bottom.PrimitiveType != CssPrimitiveType.Ident)
-                                    clipRect.Height = (clipRect.Bottom - clipRect.Y) - clipShape.Bottom.GetFloatValue(CssPrimitiveType.Number);
+                                    clipRect.Height = (originalBottom - clipRect.Y) - clipShape.Bottom.GetFloatValue(CssPrimitiveType.Number);
                             }
                         }
                         else if (clip == null || (clip.PrimitiveType == CssPrimitiveType.Ident
                             && string.Equals(clip.GetStringValue(), CssConstants.ValAuto, comparer)))
                         {
-                            if (localName.Equals("svg", comparer))
+                            if (baseClipRect != Rect.Empty)
                             {
-                                ISvgSvgElement svgElement = (ISvgSvgElement)_svgElement;
-                                SvgRect viewPort = svgElement.Viewport as SvgRect;
-                                clipRect = WpfConvert.ToRect(viewPort);
+                                clipRect = baseClipRect;
                             }
                             else if (localName.Equals("marker", comparer) || localName.Equals("symbol", comparer) 
                                 || localName.Equals("pattern", comparer))
@@ -424,7 +444,8 @@ namespace SharpVectors.Renderers.Wpf
             // see: http://www.w3.org/TR/SVG/masking.html#EstablishingANewClippingPath
             if (hint == SvgRenderingHint.Shape || hint == SvgRenderingHint.Text ||
                 hint == SvgRenderingHint.Clipping || hint == SvgRenderingHint.Masking ||
-                hint == SvgRenderingHint.Containment || hint == SvgRenderingHint.Image)
+                hint == SvgRenderingHint.Containment || hint == SvgRenderingHint.Image ||
+                localName.Equals("use", comparer))
             {
                 var clipPath = _svgElement.GetComputedCssValue("clip-path", string.Empty) as CssPrimitiveValue;
 
@@ -442,32 +463,12 @@ namespace SharpVectors.Renderers.Wpf
                             return;
                         }
 
-                        GeometryCollection geomColl = CreateClippingRegion(eClipPath, context);
-                        if (geomColl == null || geomColl.Count == 0)
-                        {
-                            _clipGeometry = Geometry.Empty;
-                            return;
-                        }
-                        Geometry gpClip = geomColl[0];
-                        int geomCount = geomColl.Count;
-                        if (geomCount > 1)
-                        {
-                            //GeometryGroup clipGroup = new GeometryGroup();
-                            //clipGroup.Children.Add(gpClip);
-                            for (int k = 1; k < geomCount; k++)
-                            {
-                                gpClip = Geometry.Combine(gpClip, geomColl[k],
-                                    GeometryCombineMode.Union, null);
-                                //clipGroup.Children.Add(geomColl[k]);
-                            }
-
-                            //clipGroup.Children.Reverse();
-
-                            //gpClip = clipGroup;
-                        }
+                        var visitedClipPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        Geometry gpClip = CreateClippingGeometry(eClipPath, context, visitedClipPaths);
 
                         if (gpClip == null || gpClip.IsEmpty())
                         {
+                            _clipGeometry = Geometry.Empty;
                             return;
                         }
 
@@ -540,6 +541,9 @@ namespace SharpVectors.Renderers.Wpf
 
             if (maskElement != null)
             {
+                SvgUnitType maskUnits = (SvgUnitType)maskElement.MaskUnits.AnimVal;
+                SvgUnitType maskContentUnits = (SvgUnitType)maskElement.MaskContentUnits.AnimVal;
+
                 if (maskElement.IsHiddenCss)
                 {
                     this.Masking = Brushes.Transparent;
@@ -599,23 +603,29 @@ namespace SharpVectors.Renderers.Wpf
 
                 //this.Masking = imageBrush;
 
-                DrawingBrush maskBrush = new DrawingBrush(maskDrawing);
-                //tb.Viewbox = new Rect(0, 0, destRect.Width, destRect.Height);
-                //tb.Viewport = new Rect(0, 0, destRect.Width, destRect.Height);
-                maskBrush.Viewbox = maskDrawing.Bounds;
-                maskBrush.Viewport = maskDrawing.Bounds;
-                maskBrush.ViewboxUnits = BrushMappingMode.Absolute;
-                maskBrush.ViewportUnits = BrushMappingMode.Absolute;
-                maskBrush.TileMode = TileMode.None;
-                maskBrush.Stretch = Stretch.Uniform;
+                DrawingBrush maskBrush = null;
+                if (maskContentUnits == SvgUnitType.UserSpaceOnUse)
+                {
+                    maskBrush = CreateComposedMaskBrush(maskDrawing);
+                }
+                if (maskBrush == null)
+                {
+                    maskBrush = new DrawingBrush(maskDrawing);
+                    maskBrush.Viewbox = maskDrawing.Bounds;
+                    maskBrush.Viewport = maskDrawing.Bounds;
+                    maskBrush.ViewboxUnits = BrushMappingMode.Absolute;
+                    maskBrush.ViewportUnits = BrushMappingMode.Absolute;
+                    maskBrush.TileMode = TileMode.None;
+                    maskBrush.Stretch = Stretch.Uniform;
+                }
 
                 ////maskBrush.AlignmentX = AlignmentX.Center;
                 ////maskBrush.AlignmentY = AlignmentY.Center;
 
                 this.Masking = maskBrush;
 
-                _maskUnits        = (SvgUnitType)maskElement.MaskUnits.AnimVal;
-                _maskContentUnits = (SvgUnitType)maskElement.MaskContentUnits.AnimVal;
+                _maskUnits        = maskUnits;
+                _maskContentUnits = maskContentUnits;
             }
         }
 
@@ -658,6 +668,88 @@ namespace SharpVectors.Renderers.Wpf
                 SvgLengthDirection.Vertical, bounds);
 
             return result;
+        }
+
+        private static DrawingBrush CreateComposedMaskBrush(DrawingGroup maskDrawing)
+        {
+            if (maskDrawing == null)
+            {
+                return null;
+            }
+
+            Rect bounds = maskDrawing.Bounds;
+            if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return null;
+            }
+
+            int width = Math.Max(1, (int)Math.Ceiling(bounds.Width));
+            int height = Math.Max(1, (int)Math.Ceiling(bounds.Height));
+
+            var visual = new DrawingVisual();
+            using (DrawingContext dc = visual.RenderOpen())
+            {
+                dc.PushTransform(new TranslateTransform(-bounds.X, -bounds.Y));
+                dc.DrawDrawing(maskDrawing);
+                dc.Pop();
+            }
+
+            var composed = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            composed.Render(visual);
+
+            int stride = width * 4;
+            byte[] srcPixels = new byte[height * stride];
+            byte[] dstPixels = new byte[srcPixels.Length];
+
+            composed.CopyPixels(srcPixels, stride, 0);
+
+            for (int i = 0; i < srcPixels.Length; i += 4)
+            {
+                byte b = srcPixels[i + 0];
+                byte g = srcPixels[i + 1];
+                byte r = srcPixels[i + 2];
+                byte a = srcPixels[i + 3];
+
+                double alphaNormalized = a / 255d;
+                double luminance;
+                if (a == 0)
+                {
+                    luminance = 0d;
+                }
+                else
+                {
+                    double rLinear = Math.Min(255d, (r * 255d) / a);
+                    double gLinear = Math.Min(255d, (g * 255d) / a);
+                    double bLinear = Math.Min(255d, (b * 255d) / a);
+                    luminance = ((0.2126 * rLinear) + (0.7152 * gLinear) + (0.0722 * bLinear)) / 255d;
+                }
+
+                double alpha = Math.Sqrt(Math.Max(0d, alphaNormalized * luminance));
+                byte outAlpha = (byte)Math.Round(Math.Max(0d, Math.Min(1d, alpha)) * 255d);
+
+                dstPixels[i + 0] = 255;
+                dstPixels[i + 1] = 255;
+                dstPixels[i + 2] = 255;
+                dstPixels[i + 3] = outAlpha;
+            }
+
+            var alphaBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+            alphaBitmap.WritePixels(new Int32Rect(0, 0, width, height), dstPixels, stride, 0);
+            alphaBitmap.Freeze();
+
+            DrawingGroup brushDrawing = new DrawingGroup();
+            brushDrawing.Children.Add(new ImageDrawing(alphaBitmap,
+                new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height)));
+
+            DrawingBrush maskBrush = new DrawingBrush(brushDrawing);
+            maskBrush.Viewbox = bounds;
+            maskBrush.Viewport = bounds;
+            maskBrush.ViewboxUnits = BrushMappingMode.Absolute;
+            maskBrush.ViewportUnits = BrushMappingMode.Absolute;
+            maskBrush.TileMode = TileMode.None;
+            maskBrush.Stretch = Stretch.Uniform;
+
+            return maskBrush;
         }
 
         protected void SetQuality(WpfDrawingContext context)
@@ -983,7 +1075,7 @@ namespace SharpVectors.Renderers.Wpf
         #region Private Methods
 
         private GeometryCollection CreateClippingRegion(SvgClipPathElement clipPath,
-            WpfDrawingContext context)
+            WpfDrawingContext context, ISet<string> visitedClipPaths)
         {
             GeometryCollection geomColl = new GeometryCollection();
 
@@ -1025,6 +1117,12 @@ namespace SharpVectors.Renderers.Wpf
 
                                 if (childPath != null)
                                 {
+                                    Geometry childClip = ResolveClipPathGeometry(useElement, context, visitedClipPaths);
+                                    if (childClip != null && !childClip.IsEmpty())
+                                    {
+                                        childPath = Geometry.Combine(childPath, childClip, GeometryCombineMode.Intersect, null);
+                                    }
+
                                     geomColl.Add(childPath);
                                 }
                             }
@@ -1053,6 +1151,12 @@ namespace SharpVectors.Renderers.Wpf
                                     childPath.Transform = clipTransform;
                                 }
 
+                                Geometry childClip = ResolveClipPathGeometry(element, context, visitedClipPaths);
+                                if (childClip != null && !childClip.IsEmpty())
+                                {
+                                    childPath = Geometry.Combine(childPath, childClip, GeometryCombineMode.Intersect, null);
+                                }
+
                                 geomColl.Add(childPath);
                             }
                         }
@@ -1072,6 +1176,98 @@ namespace SharpVectors.Renderers.Wpf
             }
 
             return geomColl;
+        }
+
+        private Geometry CreateClippingGeometry(SvgClipPathElement clipPath,
+            WpfDrawingContext context, ISet<string> visitedClipPaths)
+        {
+            if (clipPath == null)
+            {
+                return Geometry.Empty;
+            }
+
+            string clipPathId = clipPath.Id;
+            bool isTracked = !string.IsNullOrWhiteSpace(clipPathId);
+            if (isTracked)
+            {
+                if (visitedClipPaths.Contains(clipPathId))
+                {
+                    return Geometry.Empty;
+                }
+                visitedClipPaths.Add(clipPathId);
+            }
+
+            try
+            {
+                GeometryCollection geomColl = CreateClippingRegion(clipPath, context, visitedClipPaths);
+                if (geomColl == null || geomColl.Count == 0)
+                {
+                    return Geometry.Empty;
+                }
+
+                Geometry clipGeometry = geomColl[0];
+                for (int i = 1; i < geomColl.Count; i++)
+                {
+                    clipGeometry = Geometry.Combine(clipGeometry, geomColl[i], GeometryCombineMode.Union, null);
+                }
+
+                Geometry clipOnClip = ResolveClipPathGeometry(clipPath, context, visitedClipPaths);
+                if (clipOnClip != null && !clipOnClip.IsEmpty())
+                {
+                    clipGeometry = Geometry.Combine(clipGeometry, clipOnClip, GeometryCombineMode.Intersect, null);
+                }
+
+                return clipGeometry;
+            }
+            finally
+            {
+                if (isTracked)
+                {
+                    visitedClipPaths.Remove(clipPathId);
+                }
+            }
+        }
+
+        private Geometry ResolveClipPathGeometry(SvgStyleableElement element,
+            WpfDrawingContext context, ISet<string> visitedClipPaths)
+        {
+            if (element == null)
+            {
+                return null;
+            }
+
+            var clipPath = element.GetComputedCssValue("clip-path", string.Empty) as CssPrimitiveValue;
+            string clipPathUri = null;
+            if (clipPath != null && clipPath.PrimitiveType == CssPrimitiveType.Uri)
+            {
+                clipPathUri = clipPath.GetStringValue();
+            }
+
+            if (string.IsNullOrWhiteSpace(clipPathUri))
+            {
+                string clipPathAttr = element.GetAttribute("clip-path");
+                if (!string.IsNullOrWhiteSpace(clipPathAttr) &&
+                    clipPathAttr.StartsWith("url(", StringComparison.OrdinalIgnoreCase) &&
+                    clipPathAttr.EndsWith(")", StringComparison.Ordinal))
+                {
+                    clipPathUri = clipPathAttr.Substring(4, clipPathAttr.Length - 5).Trim();
+                    clipPathUri = clipPathUri.Trim('"', '\'');
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(clipPathUri))
+            {
+                return null;
+            }
+
+            string absoluteUri = element.ResolveUri(clipPathUri);
+            var clipElement = element.OwnerDocument.GetNodeByUri(absoluteUri) as SvgClipPathElement;
+            if (clipElement == null || clipElement.IsHiddenCss)
+            {
+                return Geometry.Empty;
+            }
+
+            return CreateClippingGeometry(clipElement, context, visitedClipPaths);
         }
 
         private GeometryCollection GetTextClippingRegion(SvgStyleableElement element,

@@ -33,6 +33,10 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="AvalonEdit" Version="6.0.1" />
+		<PackageReference Include="Microsoft.Build.Tasks.Git" Version="10.0.111">
+		  <PrivateAssets>all</PrivateAssets>
+		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
 	</ItemGroup>
 	<ItemGroup Condition=" '$(TargetFramework)' == 'net45'">
 		<Reference Include="ReachFramework" />
@@ -164,11 +168,5 @@
 		<Resource Include="Images\Web.svg" />
 		<Resource Include="Images\TestResultDetail.svg" />
 		<Resource Include="Images\SvgLogoBasic.svg" />
-	</ItemGroup>
-	<ItemGroup>
-		<PackageReference Include="Microsoft.CodeAnalysis.FxCopAnalyzers" Version="2.9.8">
-			<PrivateAssets>all</PrivateAssets>
-			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-		</PackageReference>
 	</ItemGroup>
 </Project>

@@ -719,6 +719,16 @@ namespace SharpVectors.Renderers.Wpf
                     dashArray.Add(list.GetItem(i).Value / strokeWidth);
                 }
 
+                if ((len % 2) == 1)
+                {
+                    // SVG: if the list has an odd number of values, duplicate it once.
+                    int originalCount = dashArray.Count;
+                    for (int i = 0; i < originalCount; i++)
+                    {
+                        dashArray.Add(dashArray[i]);
+                    }
+                }
+
                 return dashArray;
             }
             catch (Exception ex)
@@ -753,10 +763,14 @@ namespace SharpVectors.Renderers.Wpf
 
                 try
                 {
-                    //divide by strokeWidth to take care of the difference between Svg and GDI+
+                    //divide by strokeWidth to take care of the difference between Svg and WPF DashStyle units
                     SvgLength dashOffsetLength = new SvgLength(_element, "stroke-dashoffset",
                         SvgLengthDirection.Viewport, dashOffset);
-                    return dashOffsetLength.Value;
+                    if (strokeWidth <= 0)
+                    {
+                        return 0;
+                    }
+                    return dashOffsetLength.Value / strokeWidth;
                 }
                 catch
                 {

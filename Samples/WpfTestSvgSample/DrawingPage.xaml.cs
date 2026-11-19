@@ -405,6 +405,7 @@ namespace WpfTestSvgSample
                 _fileReader.SaveZaml = false;
             }
 
+            DrawingGroup asyncDrawing = null;
             var drawingStream = new MemoryStream();
 
             // Get the UI thread's context
@@ -439,8 +440,16 @@ namespace WpfTestSvgSample
                 _drawingDocument = _fileReader.DrawingDocument;
                 if (drawing != null)
                 {
-                    XamlWriter.Save(drawing, drawingStream);
-                    drawingStream.Seek(0, SeekOrigin.Begin);
+                    if (drawing.CanFreeze)
+                    {
+                        drawing.Freeze();
+                        asyncDrawing = drawing;
+                    }
+                    else
+                    {
+                        XamlWriter.Save(drawing, drawingStream);
+                        drawingStream.Seek(0, SeekOrigin.Begin);
+                    }
 
                     return true;
                 }
@@ -455,10 +464,14 @@ namespace WpfTestSvgSample
                         _svgFilePath = null;
                         return false;
                     }
-                    if (drawingStream.Length != 0)
+                    DrawingGroup drawing = asyncDrawing;
+                    if (drawing == null && drawingStream.Length != 0)
                     {
-                        DrawingGroup drawing = (DrawingGroup)XamlReader.Load(drawingStream);
+                        drawing = (DrawingGroup)XamlReader.Load(drawingStream);
+                    }
 
+                    if (drawing != null)
+                    {
                         svgViewer.UnloadDiagrams();
                         svgViewer.RenderDiagrams(drawing);
 
@@ -484,6 +497,10 @@ namespace WpfTestSvgSample
                 {
                     _isLoadingDrawing = false;
                     throw;
+                }
+                finally
+                {
+                    drawingStream.Dispose();
                 }
             }, context);
         }

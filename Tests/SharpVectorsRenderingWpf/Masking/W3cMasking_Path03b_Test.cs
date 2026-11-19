@@ -22,7 +22,8 @@ namespace SharpVectors.Rendering.Wpf.Tests.Masking
             // - Content should be clipped to the 480x360 viewport
             // - Inner SVG at (115,100,250,160) should also clip its content (also defaults to hidden)
 
-            string svgPath = @"D:\Visual Studio\Workspaces\SharpVectors\Samples\W3cSvgTestSuites\Svg11\svg\masking-path-03-b.svg";
+            string svgPath = TestFileLocator.ResolveFromRepo(
+                "Samples", "W3cSvgTestSuites", "Svg11", "svg", "masking-path-03-b.svg");
 
             if (!File.Exists(svgPath))
             {

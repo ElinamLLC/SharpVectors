@@ -80,10 +80,12 @@ namespace SharpVectors.Dom.Css
         public virtual ICssStyleDeclaration GetComputedStyle(string pseudoElt)
         {
             CssXmlDocument ownerDoc = this.OwnerDocument;
+            XmlElement selectorElement = this;
 
             if (_isImported && _importDocument != null && _importNode != null)
             {
                 ownerDoc = _importDocument;
+                selectorElement = _importNode;
             }
 
             if (_cachedCSD == null)
@@ -93,15 +95,15 @@ namespace SharpVectors.Dom.Css
 
                 if (ownerDoc.UserAgentStyleSheet != null)
                 {
-                    ownerDoc.UserAgentStyleSheet.GetStylesForElement(this, pseudoElt, currentMedia, csd);
+                    ownerDoc.UserAgentStyleSheet.GetStylesForElement(selectorElement, pseudoElt, currentMedia, csd);
                 }
-                ((StyleSheetList)ownerDoc.StyleSheets).GetStylesForElement(this, pseudoElt, csd);
+                ((StyleSheetList)ownerDoc.StyleSheets).GetStylesForElement(selectorElement, pseudoElt, csd);
 
                 ((CssStyleDeclaration)Style).GetStylesForElement(csd, 0);
 
                 if (ownerDoc.UserStyleSheet != null)
                 {
-                    ownerDoc.UserStyleSheet.GetStylesForElement(this, pseudoElt, currentMedia, csd);
+                    ownerDoc.UserStyleSheet.GetStylesForElement(selectorElement, pseudoElt, currentMedia, csd);
                 }
 
                 _cachedCSD = csd;

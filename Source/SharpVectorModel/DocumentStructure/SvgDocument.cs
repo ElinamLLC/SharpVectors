@@ -181,6 +181,8 @@ namespace SharpVectors.Dom.Svg
         private IDictionary<string, string> _styledFontIds;
         private IDictionary<string, XmlElement> _xmlElementMap;
         private IDictionary<string, SvgElement> _svgElementMap;
+        private IDictionary<string, XmlNode> _resolvedUriNodeMap;
+        private ISet<string> _resolvedUriMisses;
 
         #endregion
 
@@ -435,6 +437,8 @@ namespace SharpVectors.Dom.Svg
         /// </param>
         public override void Load(string filename)
         {
+            this.ResetLookupCaches();
+
             // Provide a support for the .svgz files...
             UriBuilder fileUrl = new UriBuilder(filename);
             if (string.Equals(fileUrl.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase))
@@ -473,6 +477,8 @@ namespace SharpVectors.Dom.Svg
         /// </param>
         public void Load(string baseUrl, Stream stream)
         {
+            this.ResetLookupCaches();
+
             _baseURI = baseUrl == null ? string.Empty : baseUrl;
 
             if (stream.CanSeek && stream.Position == 0)
@@ -513,6 +519,8 @@ namespace SharpVectors.Dom.Svg
         /// <param name="txtReader"></param>
         public override void Load(TextReader txtReader)
         {
+            this.ResetLookupCaches();
+
             _baseURI = string.Empty;
             using (XmlReader xmlReader = CreateValidatingXmlReader(txtReader))
             {
@@ -528,6 +536,8 @@ namespace SharpVectors.Dom.Svg
         /// </param>
         public override void Load(Stream inStream)
         {
+            this.ResetLookupCaches();
+
             _baseURI = string.Empty;
             if (inStream.CanSeek && inStream.Position == 0)
             {
@@ -871,6 +881,19 @@ namespace SharpVectors.Dom.Svg
                 return GetElementById(absoluteUrl.Substring(1));
             }
 
+            if (_resolvedUriNodeMap != null)
+            {
+                XmlNode cachedNode;
+                if (_resolvedUriNodeMap.TryGetValue(absoluteUrl, out cachedNode))
+                {
+                    return cachedNode;
+                }
+            }
+            if (_resolvedUriMisses != null && _resolvedUriMisses.Contains(absoluteUrl))
+            {
+                return null;
+            }
+
             Uri docUri = ResolveUri(string.Empty);
             Uri absoluteUri = new Uri(absoluteUrl);
 
@@ -880,6 +903,7 @@ namespace SharpVectors.Dom.Svg
                 if (File.Exists(localFile) == false)
                 {
                     Debug.WriteLine("GetNodeByUri: Locally referenced file not found: " + localFile);
+                    this.CacheMissingUriNode(absoluteUrl);
                     return null;
                 }
                 string fileExt = Path.GetExtension(localFile);
@@ -887,6 +911,7 @@ namespace SharpVectors.Dom.Svg
                     && !string.Equals(fileExt, SvgConstants.FileExtZ, StringComparison.OrdinalIgnoreCase))
                 {
                     Debug.WriteLine("GetNodeByUri: Locally referenced file not valid: " + localFile);
+                    this.CacheMissingUriNode(absoluteUrl);
                     return null;
                 }
             }
@@ -894,6 +919,7 @@ namespace SharpVectors.Dom.Svg
             if (string.Equals(absoluteUri.Scheme, "data", StringComparison.OrdinalIgnoreCase))
             {
                 Debug.WriteLine("GetNodeByUri: The Uri Scheme is 'data' is not a valid XmlDode " + absoluteUri);
+                this.CacheMissingUriNode(absoluteUrl);
                 return null;
             }
 
@@ -905,6 +931,7 @@ namespace SharpVectors.Dom.Svg
                 if (docUri != null && string.Equals(docUri.AbsolutePath,
                     absoluteUri.AbsolutePath, StringComparison.OrdinalIgnoreCase))
                 {
+                    this.CacheResolvedUriNode(absoluteUrl, this);
                     return this;
                 }
 
@@ -918,6 +945,7 @@ namespace SharpVectors.Dom.Svg
 
                 if (!CanAccessExternalResources(absoluteUri.ToString()))
                 {
+                    this.CacheResolvedUriNode(absoluteUrl, doc);
                     return doc;
                 }
 
@@ -927,14 +955,29 @@ namespace SharpVectors.Dom.Svg
                     doc.Load(reader);
                 }
 
+                this.CacheResolvedUriNode(absoluteUrl, doc);
                 return doc;
             }
             else
             {
                 // got a fragment => return XmlElement
                 string noFragment = absoluteUri.AbsoluteUri.Replace(fragment, string.Empty);
-                SvgDocument doc = (SvgDocument)GetNodeByUri(new Uri(noFragment));
-                return doc.GetElementById(fragment.Substring(1));
+                SvgDocument doc = this.GetNodeByUri(new Uri(noFragment)) as SvgDocument;
+                if (doc == null)
+                {
+                    this.CacheMissingUriNode(absoluteUrl);
+                    return null;
+                }
+
+                XmlElement foundElement = doc.GetElementById(fragment.Substring(1));
+                if (foundElement == null)
+                {
+                    this.CacheMissingUriNode(absoluteUrl);
+                    return null;
+                }
+
+                this.CacheResolvedUriNode(absoluteUrl, foundElement);
+                return foundElement;
             }
         }
 
@@ -1068,9 +1111,10 @@ namespace SharpVectors.Dom.Svg
             }
 
             // Find the item
-            if (_svgElementMap.ContainsKey(uniqueId))
+            SvgElement foundElement;
+            if (_svgElementMap.TryGetValue(uniqueId, out foundElement))
             {
-                return _svgElementMap[uniqueId];
+                return foundElement;
             }
 
             return null;
@@ -1090,9 +1134,10 @@ namespace SharpVectors.Dom.Svg
             }
 
             // Find the item
-            if (_xmlElementMap.ContainsKey(elementId))
+            XmlElement foundElement;
+            if (_xmlElementMap.TryGetValue(elementId, out foundElement))
             {
-                return _xmlElementMap[elementId];
+                return foundElement;
             }
 
             return null;
@@ -1718,6 +1763,47 @@ namespace SharpVectors.Dom.Svg
                     }
                 }
             }
+        }
+
+        private void ResetLookupCaches()
+        {
+            _xmlElementMap      = null;
+            _svgElementMap      = null;
+            _resolvedUriNodeMap = null;
+            _resolvedUriMisses  = null;
+        }
+
+        private void CacheResolvedUriNode(string absoluteUrl, XmlNode node)
+        {
+            if (string.IsNullOrWhiteSpace(absoluteUrl) || node == null)
+            {
+                return;
+            }
+
+            if (_resolvedUriNodeMap == null)
+            {
+                _resolvedUriNodeMap = new Dictionary<string, XmlNode>(StringComparer.Ordinal);
+            }
+            _resolvedUriNodeMap[absoluteUrl] = node;
+
+            if (_resolvedUriMisses != null)
+            {
+                _resolvedUriMisses.Remove(absoluteUrl);
+            }
+        }
+
+        private void CacheMissingUriNode(string absoluteUrl)
+        {
+            if (string.IsNullOrWhiteSpace(absoluteUrl))
+            {
+                return;
+            }
+
+            if (_resolvedUriMisses == null)
+            {
+                _resolvedUriMisses = new HashSet<string>(StringComparer.Ordinal);
+            }
+            _resolvedUriMisses.Add(absoluteUrl);
         }
 
         #endregion

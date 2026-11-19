@@ -345,19 +345,43 @@ namespace SharpVectors.Renderers.Wpf
                     string nodeName = child.Name;
                     if (string.Equals(nodeName, "tref", comparer))
                     {
-                        AddTRefElementRun((SvgTRefElement)child, ref ctp, isVertical, true);
+                        var trefElement = child as SvgTRefElement;
+                        if (trefElement != null)
+                        {
+                            AddTRefElementRun(trefElement, ref ctp, isVertical, true);
+                        }
                     }
                     else if (string.Equals(nodeName, "tspan", comparer))
                     {
-                        AddTSpanElementRun((SvgTSpanElement)child, ref ctp, isVertical, true);
+                        var textContentElement = child as SvgTextContentElement;
+                        if (textContentElement != null)
+                        {
+                            AddTextContentElementRun(textContentElement, ref ctp, isVertical, true);
+                        }
+                    }
+                    else if (string.Equals(nodeName, "a", comparer))
+                    {
+                        var textContentElement = child as SvgTextContentElement;
+                        if (textContentElement != null)
+                        {
+                            AddTextContentElementRun(textContentElement, ref ctp, isVertical, true);
+                        }
                     }
                     else if (string.Equals(nodeName, "textPath", comparer))
                     {
-                        RenderTextPath((SvgTextPathElement)child, ref ctp, rotate, placement);
+                        var textPathElement = child as SvgTextPathElement;
+                        if (textPathElement != null)
+                        {
+                            RenderTextPath(textPathElement, ref ctp, rotate, placement);
+                        }
                     }
                     else if (string.Equals(nodeName, "altGlyph", comparer))
                     {
-                        AddAltGlyphElementRun((SvgAltGlyphElement)child, ref ctp, isVertical, true);
+                        var altGlyphElement = child as SvgAltGlyphElement;
+                        if (altGlyphElement != null)
+                        {
+                            AddAltGlyphElementRun(altGlyphElement, ref ctp, isVertical, true);
+                        }
                     }
                 }
                 else if (nodeType == XmlNodeType.Whitespace)
@@ -419,7 +443,7 @@ namespace SharpVectors.Renderers.Wpf
                             }
                             else if (i == 0)
                             {
-                                nodeText = nodeText.Trim();
+                                nodeText = nodeText.TrimStart();
                             }
 
                             if (isVertical)
@@ -440,10 +464,20 @@ namespace SharpVectors.Renderers.Wpf
                             string nodeName = child.Name;
                             if (string.Equals(nodeName, "tref", comparer))
                             {
-                                AddTRefElementRun((SvgTRefElement)child, ref ctp, isVertical, false);
+                            var trefElement = child as SvgTRefElement;
+                            if (trefElement != null)
+                            {
+                                AddTRefElementRun(trefElement, ref ctp, isVertical, false);
+                            }
                             }
                             else if (string.Equals(nodeName, "tspan", comparer))
                             {
+                            var textContentElement = child as SvgTextContentElement;
+                            if (textContentElement == null)
+                            {
+                                continue;
+                            }
+
                                 bool isAdded = false;
                                 if ((i + 1) < nodeCount - 1)
                                 {
@@ -451,22 +485,54 @@ namespace SharpVectors.Renderers.Wpf
                                     if (nextChild.NodeType == XmlNodeType.Whitespace)
                                     {
                                         isAdded = true;
-                                        AddTSpanElementRun((SvgTSpanElement)child, ref ctp, isVertical, false, nextChild);
+                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
                                         i++;
                                     }
                                 }
                                 if (!isAdded)
                                 {
-                                    AddTSpanElementRun((SvgTSpanElement)child, ref ctp, isVertical, false);
+                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
+                                }
+                            }
+                            else if (string.Equals(nodeName, "a", comparer))
+                            {
+                            var textContentElement = child as SvgTextContentElement;
+                            if (textContentElement == null)
+                            {
+                                continue;
+                            }
+
+                                bool isAdded = false;
+                                if ((i + 1) < nodeCount - 1)
+                                {
+                                    XmlNode nextChild = nodeList[i + 1];
+                                    if (nextChild.NodeType == XmlNodeType.Whitespace)
+                                    {
+                                        isAdded = true;
+                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
+                                        i++;
+                                    }
+                                }
+                                if (!isAdded)
+                                {
+                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
                                 }
                             }
                             else if (string.Equals(nodeName, "textPath", comparer))
                             {
-                                RenderTextPath((SvgTextPathElement)child, ref ctp, rotate, placement);
+                            var textPathElement = child as SvgTextPathElement;
+                            if (textPathElement != null)
+                            {
+                                RenderTextPath(textPathElement, ref ctp, rotate, placement);
+                            }
                             }
                             else if (string.Equals(nodeName, "altGlyph", comparer))
                             {
-                                AddAltGlyphElementRun((SvgAltGlyphElement)child, ref ctp, isVertical, false);
+                            var altGlyphElement = child as SvgAltGlyphElement;
+                            if (altGlyphElement != null)
+                            {
+                                AddAltGlyphElementRun(altGlyphElement, ref ctp, isVertical, false);
+                            }
                             }
                         }
                         else if (nodeType == XmlNodeType.Whitespace)
@@ -517,7 +583,7 @@ namespace SharpVectors.Renderers.Wpf
                         }
                         else if (i == 0)
                         {
-                            nodeText = nodeText.Trim();
+                            nodeText = nodeText.TrimStart();
                         }
 
                         if (isVertical)
@@ -540,12 +606,21 @@ namespace SharpVectors.Renderers.Wpf
                         string nodeName = child.Name;
                         if (string.Equals(nodeName, "tref", comparer))
                         {
-                            AddTRefElementRun((SvgTRefElement)child, ref ctp, isVertical, false);
-
-                            textRendered = true;
+                            var trefElement = child as SvgTRefElement;
+                            if (trefElement != null)
+                            {
+                                AddTRefElementRun(trefElement, ref ctp, isVertical, false);
+                                textRendered = true;
+                            }
                         }
                         else if (string.Equals(nodeName, "tspan", comparer))
                         {
+                            var textContentElement = child as SvgTextContentElement;
+                            if (textContentElement == null)
+                            {
+                                continue;
+                            }
+
                             bool isAdded = false;
                             if ((i + 1) < nodeCount - 1)
                             {
@@ -553,26 +628,59 @@ namespace SharpVectors.Renderers.Wpf
                                 if (nextChild.NodeType == XmlNodeType.Whitespace)
                                 {
                                     isAdded = true;
-                                    AddTSpanElementRun((SvgTSpanElement)child, ref ctp, isVertical, false, nextChild);
+                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
                                     i++;
                                 }
                             }
                             if (!isAdded)
                             {
-                                AddTSpanElementRun((SvgTSpanElement)child, ref ctp, isVertical, false);
+                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
+                            }
+
+                            textRendered = true;
+                        }
+                        else if (string.Equals(nodeName, "a", comparer))
+                        {
+                            var textContentElement = child as SvgTextContentElement;
+                            if (textContentElement == null)
+                            {
+                                continue;
+                            }
+
+                            bool isAdded = false;
+                            if ((i + 1) < nodeCount - 1)
+                            {
+                                XmlNode nextChild = nodeList[i + 1];
+                                if (nextChild.NodeType == XmlNodeType.Whitespace)
+                                {
+                                    isAdded = true;
+                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
+                                    i++;
+                                }
+                            }
+                            if (!isAdded)
+                            {
+                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
                             }
 
                             textRendered = true;
                         }
                         else if (string.Equals(nodeName, "textPath", comparer))
                         {
-                            RenderTextPath((SvgTextPathElement)child, ref ctp, rotate, placement);
-
-                            textRendered = false;
+                            var textPathElement = child as SvgTextPathElement;
+                            if (textPathElement != null)
+                            {
+                                RenderTextPath(textPathElement, ref ctp, rotate, placement);
+                                textRendered = false;
+                            }
                         }
                         else if (string.Equals(nodeName, "altGlyph", comparer))
                         {
-                            AddAltGlyphElementRun((SvgAltGlyphElement)child, ref ctp, isVertical, false);
+                            var altGlyphElement = child as SvgAltGlyphElement;
+                            if (altGlyphElement != null)
+                            {
+                                AddAltGlyphElementRun(altGlyphElement, ref ctp, isVertical, false);
+                            }
                         }
                     }
                     else if (nodeType == XmlNodeType.Whitespace)
@@ -989,12 +1097,18 @@ namespace SharpVectors.Renderers.Wpf
             _textContext.PositioningElement = element;
             _textContext.PositioningStart   = new Point(ctp.X, ctp.Y);
 
-            WpfTextPlacement placement = WpfTextPlacement.Create(element, ctp);
-            ctp = placement.Location;
-            double rotate = placement.Rotation;
-            if (!placement.HasPositions)
+            WpfTextPlacement placement = null;
+            double rotate = 0;
+            SvgTextPositioningElement positioningElement = element as SvgTextPositioningElement;
+            if (positioningElement != null)
             {
-                placement = null; // render it useless
+                placement = WpfTextPlacement.Create(positioningElement, ctp);
+                ctp = placement.Location;
+                rotate = placement.Rotation;
+                if (!placement.HasPositions)
+                {
+                    placement = null; // render it useless
+                }
             }
 
             _textContext.PositioningEnd = new Point(ctp.X, ctp.Y);
@@ -1023,7 +1137,7 @@ namespace SharpVectors.Renderers.Wpf
             }
         }
 
-        private void AddTSpanElementRun(SvgTSpanElement element, ref Point ctp,
+        private void AddTextContentElementRun(SvgTextContentElement element, ref Point ctp,
             bool isVertical, bool isSingleLine, XmlNode spaceNode = null)
         {
             var nodeList = element.ChildNodes;
@@ -1036,12 +1150,19 @@ namespace SharpVectors.Renderers.Wpf
             _textContext.PositioningElement = element;
             _textContext.PositioningStart   = new Point(ctp.X, ctp.Y);
 
-            WpfTextPlacement placement = WpfTextPlacement.Create(element, ctp);
-            ctp = placement.Location;
-            double rotate = placement.Rotation;
-            if (!placement.HasPositions)
+            WpfTextPlacement placement = null;
+            double rotate = 0;
+
+            SvgTextPositioningElement positioningElement = element as SvgTextPositioningElement;
+            if (positioningElement != null)
             {
-                placement = null; // render it useless
+                placement = WpfTextPlacement.Create(positioningElement, ctp);
+                ctp = placement.Location;
+                rotate = placement.Rotation;
+                if (!placement.HasPositions)
+                {
+                    placement = null; // render it useless
+                }
             }
 
             _textContext.PositioningEnd = new Point(ctp.X, ctp.Y);
@@ -1080,7 +1201,9 @@ namespace SharpVectors.Renderers.Wpf
             for (int i = 0; i < nodeCount; i++)
             {
                 XmlNode child = nodeList[i];
-                if (child.NodeType == XmlNodeType.Text)
+                if (child.NodeType == XmlNodeType.Text
+                    || child.NodeType == XmlNodeType.Whitespace
+                    || child.NodeType == XmlNodeType.SignificantWhitespace)
                 {
                     // Detect if this text node is whitespace-only before trimming
                     bool isWhitespaceOnly = string.IsNullOrWhiteSpace(child.Value);

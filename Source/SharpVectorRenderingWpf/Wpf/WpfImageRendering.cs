@@ -64,6 +64,7 @@ namespace SharpVectors.Renderers.Wpf
 
             Rect destRect = new Rect(x, y, width, height);
             Rect clipRect = new Rect(x, y, width, height);
+            Rect sourceRect = Rect.Empty;
 
             ImageSource imageSource = null;
             if (imageElement.IsSvgImage)
@@ -79,6 +80,11 @@ namespace SharpVectors.Renderers.Wpf
                 {
                     return;
                 }
+
+                sourceRect = GetSvgIntrinsicBounds(wnd, destRect);
+                int renderWidth = Math.Max(1, (int)Math.Ceiling(sourceRect.Width));
+                int renderHeight = Math.Max(1, (int)Math.Ceiling(sourceRect.Height));
+                wnd.Resize(renderWidth, renderHeight);
                 //_embeddedRenderer.BackColor = Color.Empty;
                 _embeddedRenderer.Render(wnd.Document);
 
@@ -121,6 +127,11 @@ namespace SharpVectors.Renderers.Wpf
                 return;
             }
 
+            if (sourceRect.IsEmpty)
+            {
+                sourceRect = new Rect(0, 0, imageSource.Width, imageSource.Height);
+            }
+
             //TODO--PAUL: Set the DecodePixelWidth/DecodePixelHeight?
 
             // Freeze the DrawingImage for performance benefits. 
@@ -136,8 +147,8 @@ namespace SharpVectors.Renderers.Wpf
                 if (aspectRatio != null && aspectRatioType != SvgPreserveAspectRatioType.None &&
                     aspectRatioType != SvgPreserveAspectRatioType.Unknown)
                 {                      
-                    double imageWidth  = imageSource.Width;
-                    double imageHeight = imageSource.Height;
+                    double imageWidth  = sourceRect.Width;
+                    double imageHeight = sourceRect.Height;
 
                     double viewWidth  = destRect.Width;
                     double viewHeight = destRect.Height;
@@ -156,7 +167,7 @@ namespace SharpVectors.Renderers.Wpf
                                 else
                                 {
                                     Transform viewTransform = this.GetAspectRatioTransform(aspectRatio,
-                                      new SvgRect(0, 0, imageWidth, imageHeight),
+                                      new SvgRect(sourceRect.X, sourceRect.Y, imageWidth, imageHeight),
                                       new SvgRect(destRect.X, destRect.Y, destRect.Width, destRect.Height));
 
                                     if (viewTransform != null)
@@ -191,7 +202,7 @@ namespace SharpVectors.Renderers.Wpf
                             if (this.Transform == null)
                             {
                                 Transform viewTransform = this.GetAspectRatioTransform(aspectRatio,
-                                  new SvgRect(0, 0, imageWidth, imageHeight),
+                                  new SvgRect(sourceRect.X, sourceRect.Y, imageWidth, imageHeight),
                                   new SvgRect(destRect.X, destRect.Y, destRect.Width, destRect.Height));
 
                                 if (viewTransform != null)
@@ -222,7 +233,7 @@ namespace SharpVectors.Renderers.Wpf
                         var fScaleX = viewWidth / imageWidth;
                         var fScaleY = viewHeight / imageHeight;
                         Transform viewTransform = this.GetAspectRatioTransform(aspectRatio,
-                          new SvgRect(0, 0, imageWidth, imageHeight),
+                          new SvgRect(sourceRect.X, sourceRect.Y, imageWidth, imageHeight),
                           new SvgRect(destRect.X, destRect.Y, destRect.Width, destRect.Height));
 
                         DrawingGroup sliceGroup = new DrawingGroup();
@@ -748,6 +759,34 @@ namespace SharpVectors.Renderers.Wpf
             }
 
             return null;
+        }
+
+        private static Rect GetSvgIntrinsicBounds(SvgWindow wnd, Rect fallbackBounds)
+        {
+            if (wnd != null)
+            {
+                SvgDocument doc = wnd.Document as SvgDocument;
+                SvgSvgElement svg = doc != null ? doc.RootElement as SvgSvgElement : null;
+                if (svg != null)
+                {
+                    SvgRect viewBox = svg.ViewBox.AnimVal as SvgRect;
+                    if (viewBox != null && viewBox.Width > 0 && viewBox.Height > 0)
+                    {
+                        return new Rect(viewBox.X, viewBox.Y, viewBox.Width, viewBox.Height);
+                    }
+
+                    double width = svg.Width.AnimVal.Value;
+                    double height = svg.Height.AnimVal.Value;
+                    if (width > 0 && height > 0)
+                    {
+                        return new Rect(0, 0, width, height);
+                    }
+                }
+            }
+
+            return new Rect(0, 0,
+                Math.Max(1, fallbackBounds.Width),
+                Math.Max(1, fallbackBounds.Height));
         }
 
         #endregion

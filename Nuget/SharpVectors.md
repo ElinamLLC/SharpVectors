@@ -4,6 +4,10 @@ This project provides a C# library for parsing, converting and viewing the SVG f
 
 More documentation is available at the [ShapeVectors Github Pages](https://elinamllc.github.io/SharpVectors/).
 
+## Latest Updates
+
+* Improved CSS selector robustness: better case-insensitive pseudo-class handling (including `:not` / `:NOT` and `nth-*` `odd`/`even` forms), safer functional pseudo-class argument parsing, stricter selector validation, and clearer diagnostics for invalid `:not(...)` usage.
+
 ## Key Features
 
 * Parsing of the SVG files to create the SVG DOM

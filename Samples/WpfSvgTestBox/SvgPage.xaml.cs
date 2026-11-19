@@ -415,6 +415,12 @@ namespace WpfSvgTestBox
                 zoomPanControl.InvalidateMeasure();
 
                 Rect bounds = drawing.Bounds;
+                Point displayOffset = svgDrawing.DisplayOffset;
+                if (!displayOffset.Equals(new Point(0, 0)) && !bounds.IsEmpty)
+                {
+                    bounds = new Rect(bounds.X - displayOffset.X, bounds.Y - displayOffset.Y,
+                        bounds.Width, bounds.Height);
+                }
 
                 //zoomPanControl.AnimatedScaleToFit();
                 //Rect rect = new Rect(0, 0,
