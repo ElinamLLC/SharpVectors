@@ -91,19 +91,26 @@ namespace SharpVectors.Dom.Css
             if (_cachedCSD == null)
             {
                 CssCollectedStyleDeclaration csd = new CssCollectedStyleDeclaration(this);
-                MediaList currentMedia = ownerDoc.Media;
-
-                if (ownerDoc.UserAgentStyleSheet != null)
+                try
                 {
-                    ownerDoc.UserAgentStyleSheet.GetStylesForElement(selectorElement, pseudoElt, currentMedia, csd);
+                    MediaList currentMedia = ownerDoc.Media;
+
+                    if (ownerDoc.UserAgentStyleSheet != null)
+                    {
+                        ownerDoc.UserAgentStyleSheet.GetStylesForElement(selectorElement, pseudoElt, currentMedia, csd);
+                    }
+                    ((StyleSheetList)ownerDoc.StyleSheets).GetStylesForElement(selectorElement, pseudoElt, csd);
+
+                    ((CssStyleDeclaration)Style).GetStylesForElement(csd, 0);
+
+                    if (ownerDoc.UserStyleSheet != null)
+                    {
+                        ownerDoc.UserStyleSheet.GetStylesForElement(selectorElement, pseudoElt, currentMedia, csd);
+                    }
                 }
-                ((StyleSheetList)ownerDoc.StyleSheets).GetStylesForElement(selectorElement, pseudoElt, csd);
-
-                ((CssStyleDeclaration)Style).GetStylesForElement(csd, 0);
-
-                if (ownerDoc.UserStyleSheet != null)
+                finally
                 {
-                    ownerDoc.UserStyleSheet.GetStylesForElement(selectorElement, pseudoElt, currentMedia, csd);
+                    csd.ClearSelectorNavigator();
                 }
 
                 _cachedCSD = csd;

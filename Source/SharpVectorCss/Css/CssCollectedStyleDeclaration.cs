@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using System.Xml;
+using System.Xml.XPath;
 using System.Collections.Generic;
 
 namespace SharpVectors.Dom.Css
@@ -14,6 +15,8 @@ namespace SharpVectors.Dom.Css
 
         private XmlElement _element;
         private IDictionary<string, CssCollectedProperty> _collectedStyles;
+        private XmlElement _selectorElement;
+        private XPathNavigator _selectorNavigator;
 
         #endregion
 
@@ -30,25 +33,36 @@ namespace SharpVectors.Dom.Css
             _element = elm;
         }
 
+        internal XPathNavigator GetSelectorNavigator(XmlElement element)
+        {
+            if (!ReferenceEquals(_selectorElement, element))
+            {
+                _selectorElement = element;
+                _selectorNavigator = element.CreateNavigator();
+            }
+
+            return _selectorNavigator;
+        }
+
+        internal void ClearSelectorNavigator()
+        {
+            _selectorElement = null;
+            _selectorNavigator = null;
+        }
+
         #endregion
 
         #region Public Methods
 
         public void CollectProperty(string name, int specificity, CssValue cssValue, CssStyleSheetType origin, string priority)
         {
-            CssCollectedProperty newProp = new CssCollectedProperty(name, specificity, cssValue, origin, priority);
-
-            if (!_collectedStyles.ContainsKey(name))
+            if (!_collectedStyles.TryGetValue(name, out CssCollectedProperty existingProp))
             {
-                _collectedStyles[name] = newProp;
+                _collectedStyles[name] = new CssCollectedProperty(name, specificity, cssValue, origin, priority);
             }
-            else
+            else if (CssCollectedProperty.IsBetterThen(specificity, origin, priority, existingProp))
             {
-                CssCollectedProperty existingProp = _collectedStyles[name];
-                if (newProp.IsBetterThen(existingProp))
-                {
-                    _collectedStyles[name] = newProp;
-                }
+                _collectedStyles[name] = new CssCollectedProperty(name, specificity, cssValue, origin, priority);
             }
         }
 
@@ -59,9 +73,8 @@ namespace SharpVectors.Dom.Css
         /// <returns>The origin type</returns>
         public CssStyleSheetType GetPropertyOrigin(string propertyName)
         {
-            if (_collectedStyles.ContainsKey(propertyName))
+            if (_collectedStyles.TryGetValue(propertyName, out CssCollectedProperty scp))
             {
-                CssCollectedProperty scp = _collectedStyles[propertyName];
                 return scp.Origin;
             }
             return CssStyleSheetType.Unknown;
@@ -74,8 +87,8 @@ namespace SharpVectors.Dom.Css
         /// <returns>A string representing the priority (e.g. "important") if one exists. The empty string if none exists.</returns>
         public override string GetPropertyPriority(string propertyName)
         {
-            return (_collectedStyles.ContainsKey(propertyName)) ?
-                _collectedStyles[propertyName].Priority : string.Empty;
+            return _collectedStyles.TryGetValue(propertyName, out CssCollectedProperty property)
+                ? property.Priority : string.Empty;
         }
 
         private ICssValue getParentStyle(string propertyName)
@@ -96,9 +109,8 @@ namespace SharpVectors.Dom.Css
 
         public override ICssValue GetPropertyCssValue(string propertyName)
         {
-            if (_collectedStyles.ContainsKey(propertyName))
+            if (_collectedStyles.TryGetValue(propertyName, out CssCollectedProperty scp))
             {
-                CssCollectedProperty scp = _collectedStyles[propertyName];
                 if (scp.CssValue.CssValueType == CssValueType.Inherit)
                 {
                     // get style from parent chain

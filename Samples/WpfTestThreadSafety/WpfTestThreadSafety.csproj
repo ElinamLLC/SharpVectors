@@ -3,7 +3,7 @@
 		<TargetFrameworks>net45;net46;net47;net48;net6.0-windows;net8.0-windows;net9.0-windows;net10.0-windows</TargetFrameworks>
 		<IsPackable>false</IsPackable>
 		<OutputType>WinExe</OutputType>
-		<UseWPF>true</UseWPF>
+		<UseWPF>true</UseWPF> 
 		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
 		<AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
 		<RootNamespace>WpfTestThreadSafety</RootNamespace>

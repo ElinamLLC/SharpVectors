@@ -151,6 +151,23 @@ namespace SharpVectors.Csss.Tests
             Assert.That(value, Is.EqualTo(""));
         }
 
+        [Test]
+        public void CollectProperty_OnlyReplacesWithWinningCascadeValue()
+        {
+            var element = new XmlDocument().CreateElement("svg");
+            var declaration = new CssCollectedStyleDeclaration(element);
+
+            declaration.CollectProperty("color", 20, CssValue.GetCssValue("#ff0000", false),
+                CssStyleSheetType.Author, string.Empty);
+            declaration.CollectProperty("color", 10, CssValue.GetCssValue("#0000ff", false),
+                CssStyleSheetType.Author, string.Empty);
+            Assert.That(declaration.GetPropertyValue("color"), Is.EqualTo("rgb(255,0,0)"));
+
+            declaration.CollectProperty("color", 20, CssValue.GetCssValue("#00ff00", false),
+                CssStyleSheetType.Author, string.Empty);
+            Assert.That(declaration.GetPropertyValue("color"), Is.EqualTo("rgb(0,255,0)"));
+        }
+
         #endregion
 
         #region Rule Order Tests

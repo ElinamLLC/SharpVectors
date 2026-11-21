@@ -342,6 +342,7 @@ namespace SharpVectors.Renderers.Wpf
 
             ISvgFitToViewBox fitToView = svgElm as ISvgFitToViewBox;
             ISvgAnimatedPreserveAspectRatio preserveAspectRatio = null;
+            bool appliedViewBoxTransform = false;
             if (fitToView != null && fitToView.PreserveAspectRatio != null)
             {
                 if (elmRect.Width > 0 && elmRect.Height > 0)
@@ -350,7 +351,7 @@ namespace SharpVectors.Renderers.Wpf
                     if (fitTransform != null)
                     {
                         _drawGroup.Transform = fitTransform;
-                        return;
+                        appliedViewBoxTransform = true;
                     }
                 }
 
@@ -371,8 +372,9 @@ namespace SharpVectors.Renderers.Wpf
 
             Transform transform = null;
             var aspectRatio = (preserveAspectRatio != null) ? preserveAspectRatio.AnimVal : null;
-            if (parentNode.NodeType != XmlNodeType.Document ||
-                (aspectRatio != null && aspectRatio.Align == SvgPreserveAspectRatioType.None))
+            if (!appliedViewBoxTransform &&
+                (parentNode.NodeType != XmlNodeType.Document ||
+                 (aspectRatio != null && aspectRatio.Align == SvgPreserveAspectRatioType.None)))
             {
                 FitToViewbox(context, elmRect);
 
@@ -382,7 +384,7 @@ namespace SharpVectors.Renderers.Wpf
                     _drawGroup.Transform = transform;
                 }
             }
-            else
+            else if (!appliedViewBoxTransform)
             {
                 // TODO
                 transform = this.Transform;
@@ -399,54 +401,40 @@ namespace SharpVectors.Renderers.Wpf
                 // overflow="hidden" or overflow="scroll" should clip to the element's bounds.
                 if (this.ShouldClipOverflow())
                 {
-                    // Elements such as "pattern" are also rendered by this renderer, so we make sure we are
-                    // dealing with the root SVG element...
-                    if (parentNode != null && parentNode.NodeType == XmlNodeType.Document)
+                    Rect? clipRect = null;
+                    if (appliedViewBoxTransform && svgElm.HasAttribute("viewBox"))
                     {
-                        if (context.IsResourceDictionary)
+                        ISvgAnimatedRect animRect = fitToView.ViewBox;
+                        ISvgRect viewRect = animRect?.AnimVal;
+                        if (viewRect != null)
                         {
-                            _drawGroup.ClipGeometry = WpfConvert.ToPath(elmRect);
-                        }
-                        else
-                        {
-                            _drawGroup.ClipGeometry = new RectangleGeometry(elmRect);
+                            clipRect = WpfConvert.ToRect(viewRect);
                         }
                     }
-                    else
+                    else if (parentNode != null && parentNode.NodeType == XmlNodeType.Document)
                     {
-                        if (transform != null)
-                        {
-                            // We have already applied the transform, which will translate to the start point...
-                            if (transform is TranslateTransform)
-                            {
-                                //_drawGroup.ClipGeometry = new RectangleGeometry(
-                                //    new Rect(0, 0, elmRect.Width, elmRect.Height));
-                            }
-                            else
-                            {
-                                if (context.IsResourceDictionary)
-                                {
-                                    _drawGroup.ClipGeometry = WpfConvert.ToPath(elmRect);
-                                }
-                                else
-                                {
-                                    _drawGroup.ClipGeometry = new RectangleGeometry(elmRect);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            if (context.IsResourceDictionary)
-                            {
-                                _drawGroup.ClipGeometry = WpfConvert.ToPath(elmRect);
-                            }
-                            else
-                            {
-                                _drawGroup.ClipGeometry = new RectangleGeometry(elmRect);
-                            }
-                        }
+                        // Elements such as "pattern" are also rendered by this renderer, so we make sure we are
+                        // dealing with the root SVG element...
+                        clipRect = elmRect;
+                    }
+
+                    if (clipRect.HasValue)
+                    {
+                        this.SetClipGeometry(context, clipRect.Value);
                     }
                 }
+            }
+        }
+
+        private void SetClipGeometry(WpfDrawingContext context, Rect clipRect)
+        {
+            if (context.IsResourceDictionary)
+            {
+                _drawGroup.ClipGeometry = WpfConvert.ToPath(clipRect);
+            }
+            else
+            {
+                _drawGroup.ClipGeometry = new RectangleGeometry(clipRect);
             }
         }
 
@@ -536,7 +524,10 @@ namespace SharpVectors.Renderers.Wpf
                 return;
             }
 
-            if (_context.Settings.EnsureViewboxPosition)
+            // Content outside an active root viewBox must not shift the root viewport.
+            bool preserveRootViewboxPosition = !_context.Settings.IgnoreRootViewbox &&
+                _svgElement.HasAttribute("viewBox");
+            if (_context.Settings.EnsureViewboxPosition && !preserveRootViewboxPosition)
             {
                 Point ptTopLeft = bounds.TopLeft;
 

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 
+using SharpVectors.Dom;
 using SharpVectors.Dom.Svg;  
 using SharpVectors.Renderers.Wpf;
 
@@ -37,18 +38,12 @@ namespace SharpVectors.Renderers.Texts
             if (string.IsNullOrEmpty(text))
                 return;
 
-            int vertOrientation    = -1;
+            if (GetComputedFontSize(element) <= 0)
+                return;
+
+            int vertOrientation    = GetVerticalGlyphOrientation(element);
             int horzOrientation    = -1;
-            string orientationText = element.GetPropertyValue("glyph-orientation-vertical");
-            if (!string.IsNullOrWhiteSpace(orientationText))
-            {
-                double orientationValue = 0;
-                if (double.TryParse(orientationText, out orientationValue))
-                {
-                    vertOrientation = (int)orientationValue;
-                }
-            }
-            orientationText = element.GetPropertyValue("glyph-orientation-horizontal");
+            string orientationText = element.GetPropertyValue("glyph-orientation-horizontal");
             if (!string.IsNullOrWhiteSpace(orientationText))
             {
                 double orientationValue = 0;
@@ -104,7 +99,7 @@ namespace SharpVectors.Renderers.Texts
                     Drawing textDrawing = drawings[i];
                     DrawingGroup textGroup = textDrawing as DrawingGroup;
 
-                    if (vertOrientation == -1)
+                    if (vertOrientation == -1 || vertOrientation == 90)
                     {
                         if (textGroup != null)
                         {
@@ -113,7 +108,7 @@ namespace SharpVectors.Renderers.Texts
                                 GlyphRunDrawing glyphDrawing = textGroup.Children[j] as GlyphRunDrawing;
                                 if (glyphDrawing != null)
                                 {
-                                    if (textRun.IsLatin)
+                                    if (textRun.IsLatin || vertOrientation == 90)
                                     {
                                         GlyphRun glyphRun = glyphDrawing.GlyphRun;
 
@@ -137,7 +132,7 @@ namespace SharpVectors.Renderers.Texts
                             GlyphRunDrawing glyphDrawing = textDrawing as GlyphRunDrawing;
                             if (glyphDrawing != null)
                             {
-                                if (textRun.IsLatin)
+                                if (textRun.IsLatin || vertOrientation == 90)
                                 {
                                     GlyphRun glyphRun = glyphDrawing.GlyphRun;
 
@@ -213,19 +208,13 @@ namespace SharpVectors.Renderers.Texts
             if (string.IsNullOrEmpty(text))
                 return;
 
-            int vertOrientation = -1;
+            if (GetComputedFontSize(element) <= 0)
+                return;
+
+            int vertOrientation = GetVerticalGlyphOrientation(element);
             int horzOrientation = -1;
 
-            string orientationText = element.GetPropertyValue("glyph-orientation-vertical");
-            if (!string.IsNullOrWhiteSpace(orientationText))
-            {
-                double orientationValue = 0;
-                if (double.TryParse(orientationText, out orientationValue))
-                {
-                    vertOrientation = (int)orientationValue;
-                }
-            }
-            orientationText = element.GetPropertyValue("glyph-orientation-horizontal");
+            string orientationText = element.GetPropertyValue("glyph-orientation-horizontal");
             if (!string.IsNullOrWhiteSpace(orientationText))
             {
                 double orientationValue = 0;
@@ -283,7 +272,7 @@ namespace SharpVectors.Renderers.Texts
                     Drawing textDrawing = drawings[i];
                     DrawingGroup textGroup = textDrawing as DrawingGroup;
 
-                    if (vertOrientation == -1)
+                    if (vertOrientation == -1 || vertOrientation == 90)
                     {
                         if (textGroup != null)
                         {
@@ -292,7 +281,7 @@ namespace SharpVectors.Renderers.Texts
                                 GlyphRunDrawing glyphDrawing = textGroup.Children[j] as GlyphRunDrawing;
                                 if (glyphDrawing != null)
                                 {
-                                    if (textRun.IsLatin)
+                                    if (textRun.IsLatin || vertOrientation == 90)
                                     {
                                         GlyphRun glyphRun = glyphDrawing.GlyphRun;
 
@@ -316,7 +305,7 @@ namespace SharpVectors.Renderers.Texts
                             GlyphRunDrawing glyphDrawing = textDrawing as GlyphRunDrawing;
                             if (glyphDrawing != null)
                             {
-                                if (textRun.IsLatin)
+                                if (textRun.IsLatin || vertOrientation == 90)
                                 {
                                     GlyphRun glyphRun = glyphDrawing.GlyphRun;
 
@@ -385,6 +374,33 @@ namespace SharpVectors.Renderers.Texts
         #endregion
 
         #region Private Methods
+
+        private static int GetVerticalGlyphOrientation(SvgTextContentElement element)
+        {
+            string orientationText = element.GetPropertyValue(CssConstants.PropGlyphOrientationVertical);
+            if (string.IsNullOrWhiteSpace(orientationText) ||
+                string.Equals(orientationText, CssConstants.ValAuto, StringComparison.OrdinalIgnoreCase))
+            {
+                return -1;
+            }
+
+            var orientation = SvgNumber.ParseNumberUnit(orientationText, double.NaN);
+            if (double.IsNaN(orientation.Item1) ||
+                (orientation.Item2.Length > 0 &&
+                 !string.Equals(orientation.Item2, "deg", StringComparison.OrdinalIgnoreCase)))
+            {
+                return -1;
+            }
+
+            double normalizedAngle = ((orientation.Item1 % 360) + 360) % 360;
+            if (normalizedAngle == 0 || normalizedAngle == 90 ||
+                normalizedAngle == 180 || normalizedAngle == 270)
+            {
+                return (int)normalizedAngle;
+            }
+
+            return -1;
+        }
 
         #region DrawSingleLineText Method
 

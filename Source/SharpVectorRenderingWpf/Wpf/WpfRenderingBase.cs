@@ -69,6 +69,13 @@ namespace SharpVectors.Renderers.Wpf
             }
         }
 
+        internal virtual bool IsAvailableForReuse
+        {
+            get {
+                return IsReady;
+            }
+        }
+
         public WpfSvgPaintContext PaintContext
         {
             get {

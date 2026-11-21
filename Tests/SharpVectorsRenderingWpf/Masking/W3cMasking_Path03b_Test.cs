@@ -3,12 +3,15 @@ using SharpVectors.Converters;
 using SharpVectors.Renderers.Wpf;
 using System;
 using System.IO;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace SharpVectors.Rendering.Wpf.Tests.Masking
 {
     [TestFixture]
+    [Apartment(ApartmentState.STA)]
     public class W3cMasking_Path03b_Test
     {
         [Test]
@@ -52,6 +55,16 @@ namespace SharpVectors.Rendering.Wpf.Tests.Masking
             // 2. Inner SVG clip (115,100,250,160) at level 4
             Assert.That(clipCount, Is.EqualTo(2), 
                 "Expected exactly 2 clip geometries (root + inner SVG viewport clipping)");
+
+            var bitmap = Render(drawing);
+            AssertPixel(bitmap, 168, 105, 255, 170, 170);
+            AssertPixel(bitmap, 168, 95, 255, 255, 255);
+            AssertPixel(bitmap, 211, 175, 255, 170, 170);
+            AssertPixel(bitmap, 110, 175, 255, 255, 255);
+            AssertPixel(bitmap, 268, 175, 255, 170, 170);
+            AssertPixel(bitmap, 370, 175, 255, 255, 255);
+            AssertPixel(bitmap, 308, 250, 255, 170, 170);
+            AssertPixel(bitmap, 308, 265, 255, 255, 255);
         }
 
         private int CountClipGeometries(Drawing drawing, ref Rect? expectedRootClip, ref Rect? expectedInnerClip)
@@ -96,6 +109,30 @@ namespace SharpVectors.Rendering.Wpf.Tests.Masking
                     CountClipsRecursive(child, depth + 1, ref count, ref rootClip, ref innerClip);
                 }
             }
+        }
+
+        private static BitmapSource Render(Drawing drawing)
+        {
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen())
+            {
+                context.DrawRectangle(Brushes.White, null, new Rect(0, 0, 480, 360));
+                context.DrawDrawing(drawing);
+            }
+
+            var bitmap = new RenderTargetBitmap(480, 360, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            return bitmap;
+        }
+
+        private static void AssertPixel(BitmapSource bitmap, int x, int y, byte red, byte green, byte blue)
+        {
+            var pixel = new byte[4];
+            bitmap.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            Assert.That(pixel[2], Is.EqualTo(red).Within(2), $"red at ({x}, {y})");
+            Assert.That(pixel[1], Is.EqualTo(green).Within(2), $"green at ({x}, {y})");
+            Assert.That(pixel[0], Is.EqualTo(blue).Within(2), $"blue at ({x}, {y})");
+            Assert.That(pixel[3], Is.EqualTo(255), $"alpha at ({x}, {y})");
         }
     }
 }

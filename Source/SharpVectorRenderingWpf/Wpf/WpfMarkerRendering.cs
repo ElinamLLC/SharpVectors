@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using System.Threading;
 
 using System.Windows;
 using System.Windows.Media;
@@ -19,6 +20,7 @@ namespace SharpVectors.Renderers.Wpf
         private DrawingGroup _drawGroup;
         private SvgMarkerElement _markerElement;
         private SvgStyleableElement _hostElement;
+        private int _activeMarkerRenderCount;
 
         private PathGeometry _hostGeometry;
         private PathFigureCollection _pathFigures;
@@ -31,6 +33,14 @@ namespace SharpVectors.Renderers.Wpf
             : base(element)
         {
             _markerElement = element as SvgMarkerElement;
+        }
+
+        internal override bool IsAvailableForReuse
+        {
+            get {
+                return Interlocked.CompareExchange(ref _activeMarkerRenderCount, 0, 0) == 0
+                    && base.IsAvailableForReuse;
+            }
         }
 
         #endregion
@@ -269,6 +279,23 @@ namespace SharpVectors.Renderers.Wpf
         }
 
         public void RenderMarker(WpfDrawingRenderer renderer, WpfDrawingContext gr,
+            SvgMarkerPosition markerPos, SvgStyleableElement refElement)
+        {
+            Interlocked.Increment(ref _activeMarkerRenderCount);
+            bool completed = false;
+            try
+            {
+                RenderMarkerCore(renderer, gr, markerPos, refElement);
+                completed = true;
+            }
+            finally
+            {
+                IsReady = completed;
+                Interlocked.Decrement(ref _activeMarkerRenderCount);
+            }
+        }
+
+        private void RenderMarkerCore(WpfDrawingRenderer renderer, WpfDrawingContext gr,
             SvgMarkerPosition markerPos, SvgStyleableElement refElement)
         {
             _hostElement = refElement;

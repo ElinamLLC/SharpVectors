@@ -113,7 +113,7 @@ namespace SharpVectors.Renderers.Wpf
             {
                 if (_cache.TryGetValue(localName, out WpfRendering existingValue))
                 {
-                    if (existingValue.IsReady)
+                    if (existingValue.IsAvailableForReuse)
                     {
                         existingValue.InternalInitialize(svgElement);
 
@@ -199,7 +199,7 @@ namespace SharpVectors.Renderers.Wpf
                                 try
                                 {
                                     // If in used, do not dispose...
-                                    if (cachedRenderer.IsReady)
+                                    if (cachedRenderer.IsAvailableForReuse)
                                     {
                                         cachedRenderer.Dispose();
                                     }
@@ -219,7 +219,7 @@ namespace SharpVectors.Renderers.Wpf
                             try
                             {
                                 // If in used, do not dispose...
-                                if (cachedRenderer.IsReady)
+                                if (cachedRenderer.IsAvailableForReuse)
                                 {
                                     cachedRenderer.Dispose();
                                 }
@@ -312,7 +312,7 @@ namespace SharpVectors.Renderers.Wpf
                         try
                         {
                             // If in used, do not dispose...
-                            if (cachedRenderer.IsReady)
+                            if (cachedRenderer.IsAvailableForReuse)
                             {
                                 cachedRenderer.Dispose();
                             }
@@ -333,7 +333,7 @@ namespace SharpVectors.Renderers.Wpf
                     try
                     {
                         // If in used, do not dispose...
-                        if (cachedRenderer.IsReady)
+                        if (cachedRenderer.IsAvailableForReuse)
                         {
                             cachedRenderer.Dispose();
                         }

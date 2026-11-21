@@ -35,6 +35,9 @@ namespace SharpVectors.Renderers.Texts
                 return;
 
             double emSize      = GetComputedFontSize(element);
+            if (emSize <= 0)
+                return;
+
             var fontFamilyInfo = GetTextFontFamilyInfo(element);
 
             WpfTextStringFormat stringFormat = GetTextStringFormat(element);
@@ -407,6 +410,9 @@ namespace SharpVectors.Renderers.Texts
                 return;
 
             double emSize      = GetComputedFontSize(element);
+            if (emSize <= 0)
+                return;
+
             var fontFamilyInfo = GetTextFontFamilyInfo(element);
 
             WpfTextStringFormat stringFormat = GetTextStringFormat(element);

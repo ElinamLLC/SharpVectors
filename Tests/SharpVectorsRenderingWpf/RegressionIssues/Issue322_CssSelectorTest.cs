@@ -35,6 +35,23 @@ namespace SharpVectors.Rendering.Wpf.Tests.RegressionIssues
             Assert.That(((SolidColorBrush)geometry.Brush).Color, Is.EqualTo(Color.FromRgb(red, green, blue)));
         }
 
+        [TestCase(" fill='red'", 255, 0, 0)]
+        [TestCase(" FILL='red'", 0, 0, 0)]
+        public void PresentationAttribute_UsesExactSvgPropertyName(string attributes, byte red, byte green, byte blue)
+        {
+            string svg = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10'" +
+                attributes + "/></svg>";
+            DrawingGroup drawing;
+            using (var reader = new FileSvgReader(new WpfDrawingSettings()))
+            using (var input = new StringReader(svg))
+            {
+                drawing = reader.Read(input);
+            }
+
+            var geometry = CollectGeometries(drawing).Single();
+            Assert.That(((SolidColorBrush)geometry.Brush).Color, Is.EqualTo(Color.FromRgb(red, green, blue)));
+        }
+
         private static IEnumerable<GeometryDrawing> CollectGeometries(Drawing drawing)
         {
             if (drawing is GeometryDrawing geometry)

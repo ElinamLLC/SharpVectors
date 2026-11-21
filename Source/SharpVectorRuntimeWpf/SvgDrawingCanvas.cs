@@ -177,6 +177,9 @@ namespace SharpVectors.Runtime
             }
         }
 
+        /// <summary>
+        /// Gets the drawing bounds in canvas coordinates, normalized to the origin.
+        /// </summary>
         public Rect Bounds
         {
             get {
@@ -184,6 +187,9 @@ namespace SharpVectors.Runtime
             }
         }
 
+        /// <summary>
+        /// Gets the source-space origin removed when the drawing is placed at the canvas origin.
+        /// </summary>
         public Point DisplayOffset
         {
             get {
@@ -410,7 +416,7 @@ namespace SharpVectors.Runtime
                 _animationCanvas.LoadDiagrams(linkGroups, renderedGroup);
             }
 
-            _bounds = _wholeDrawing.Bounds;
+            _bounds = NormalizeBounds(_wholeDrawing.Bounds);
 
             this.InvalidateMeasure();
             this.InvalidateVisual();
@@ -442,7 +448,7 @@ namespace SharpVectors.Runtime
                     double diaWidth = rectBounds.Width;
                     double diaHeight = rectBounds.Height;
 
-                    _bounds = rectBounds;
+                    _bounds = NormalizeBounds(rectBounds);
                     return new Size(diaWidth, diaHeight);
                 }
             }
@@ -820,21 +826,10 @@ namespace SharpVectors.Runtime
             Rect rectBounds = group.Bounds;
             if (!rectBounds.IsEmpty)
             {
-                // Return the new size
-                //double diaWidth = rectBounds.Width;
-                if (rectBounds.X > 0)
-                {
-                    //diaWidth += rectBounds.X;
-                    _offsetX = rectBounds.X;
-                }
-                //double diaHeight = rectBounds.Height;
-                if (rectBounds.Y > 0)
-                {
-                    //diaHeight += rectBounds.Y;
-                    _offsetY = rectBounds.Y;
-                }
+                _offsetX = rectBounds.X;
+                _offsetY = rectBounds.Y;
 
-                _bounds = rectBounds;
+                _bounds = NormalizeBounds(rectBounds);
 
                 if (!_offsetX.Equals(0) || !_offsetY.Equals(0))
                 {
@@ -888,6 +883,11 @@ namespace SharpVectors.Runtime
 
                 this.EnumerateDrawings(main);
             }
+        }
+
+        private static Rect NormalizeBounds(Rect bounds)
+        {
+            return bounds.IsEmpty ? Rect.Empty : new Rect(0, 0, bounds.Width, bounds.Height);
         }
 
         //private void Draw(DrawingGroup group)

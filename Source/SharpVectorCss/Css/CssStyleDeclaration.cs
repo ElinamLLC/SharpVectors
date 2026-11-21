@@ -616,7 +616,8 @@ namespace SharpVectors.Dom.Css
         /// <returns>A string representing the priority (e.g. "important") if one exists. The empty string if none exists.</returns>
         public virtual string GetPropertyPriority(string propertyName)
         {
-            return (_styles.ContainsKey(propertyName)) ? _styles[propertyName].Priority : string.Empty;
+            return _styles.TryGetValue(propertyName, out CssStyleBlock styleBlock)
+                ? styleBlock.Priority : string.Empty;
         }
 
         /// <summary>
@@ -633,11 +634,10 @@ namespace SharpVectors.Dom.Css
             if (_readOnly)
                 throw new DomException(DomExceptionType.NoModificationAllowedErr);
 
-            if (_styles.ContainsKey(propertyName))
+            if (_styles.TryGetValue(propertyName, out CssStyleBlock styleBlock))
             {
-                CssStyleBlock s = _styles[propertyName];
                 _styles.Remove(propertyName);
-                return s.Value;
+                return styleBlock.Value;
             }
 
             return string.Empty;
@@ -658,18 +658,17 @@ namespace SharpVectors.Dom.Css
             {
                 return null;
             }
-            if (_styles.ContainsKey(propertyName))
+            if (_styles.TryGetValue(propertyName, out CssStyleBlock styleBlock))
             {
-                CssStyleBlock scs = _styles[propertyName];
                 if (propertyName.Equals(SvgConstants.AttrFontFamily, StringComparison.OrdinalIgnoreCase))
                 {
-                    scs.CssValue = new CssValue(CssValueType.PrimitiveValue, scs.Value, ReadOnly);
+                    styleBlock.CssValue = new CssValue(CssValueType.PrimitiveValue, styleBlock.Value, ReadOnly);
                 }
-                else if (scs.CssValue == null)
+                else if (styleBlock.CssValue == null)
                 {
-                    scs.CssValue = CssValue.GetCssValue(scs.Value, ReadOnly);
+                    styleBlock.CssValue = CssValue.GetCssValue(styleBlock.Value, ReadOnly);
                 }
-                return scs.CssValue;
+                return styleBlock.CssValue;
             }
             return null;
         }
@@ -693,18 +692,14 @@ namespace SharpVectors.Dom.Css
                 return cachedValue;
             }
 
-            if (!_styles.ContainsKey(propertyName))
+            if (!_styles.TryGetValue(propertyName, out CssStyleBlock styleBlock))
             {
                 return string.Empty;
             }
 
-            string value = _styles[propertyName].Value.Trim('\'');
+            string value = styleBlock.Value.Trim('\'');
 
-            // Resolve CSS variables if the value contains var()
-            if (_variableResolver.ContainsVariableReference(value))
-            {
-                value = _variableResolver.ResolveValue(value);
-            }
+            value = _variableResolver.ResolveValue(value);
 
             // Cache the resolved value
             _resolvedValueCache[propertyName] = value;
@@ -726,8 +721,8 @@ namespace SharpVectors.Dom.Css
             }
             foreach (var propertyName in propertyNames)
             {
-                if (_styles.ContainsKey(propertyName))
-                    return _styles[propertyName].Value.Trim('\'');
+                if (_styles.TryGetValue(propertyName, out CssStyleBlock styleBlock))
+                    return styleBlock.Value.Trim('\'');
             }
             return string.Empty;
         }
@@ -824,18 +819,20 @@ namespace SharpVectors.Dom.Css
 
         internal CssStyleBlock Get(string key)
         {
-            if (_styles != null && _styles.Count != 0 && _styles.ContainsKey(key))
+            if (_styles != null && _styles.Count != 0
+                && _styles.TryGetValue(key, out CssStyleBlock styleBlock))
             {
-                return _styles[key];
+                return styleBlock;
             }
             return null;
         }
 
         internal string GetValue(string key)
         {
-            if (_styles != null && _styles.Count != 0 && _styles.ContainsKey(key))
+            if (_styles != null && _styles.Count != 0
+                && _styles.TryGetValue(key, out CssStyleBlock styleBlock))
             {
-                return _styles[key].Value;
+                return styleBlock.Value;
             }
             return null;
         }

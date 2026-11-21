@@ -1067,10 +1067,6 @@ namespace SharpVectors.Renderers.Wpf
             }
 
             PathGeometry pathGeometry = geometry as PathGeometry;
-            if (pathGeometry == null)
-            {
-                pathGeometry = PathGeometry.CreateFromGeometry(geometry);
-            }
             if (pathGeometry == null || pathGeometry.Figures == null || pathGeometry.Figures.Count == 0)
             {
                 return false;

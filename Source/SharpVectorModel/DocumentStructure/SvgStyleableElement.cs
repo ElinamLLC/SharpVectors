@@ -50,9 +50,9 @@ namespace SharpVectors.Dom.Svg
 
         public ICssValue GetPresentationAttribute(string name)
         {
-            if (!_presentationAttributes.ContainsKey(name))
+            ICssValue result;
+            if (!_presentationAttributes.TryGetValue(name, out result))
             {
-                ICssValue result;
                 string attValue = GetAttribute(name, string.Empty).Trim();
                 if (!string.IsNullOrWhiteSpace(attValue))
                 {
@@ -70,10 +70,9 @@ namespace SharpVectors.Dom.Svg
                     result = null;
                 }
                 _presentationAttributes[name] = result;
-
             }
 
-            return _presentationAttributes[name];
+            return result;
         }
 
         #endregion
@@ -109,12 +108,17 @@ namespace SharpVectors.Dom.Svg
             {
                 CssCollectedStyleDeclaration csd = (CssCollectedStyleDeclaration)base.GetComputedStyle(pseudoElt);
 
-                var propNames = ownerDoc.CssPropertyProfile.GetAllPropertyNames();
-
-                IEnumerator<string> cssPropNames = propNames.GetEnumerator();
-                while (cssPropNames.MoveNext())
+                var propertyProfile = ownerDoc.CssPropertyProfile;
+                XmlAttributeCollection attributes = this.Attributes;
+                for (int i = 0; i < attributes.Count; i++)
                 {
-                    string cssPropName = cssPropNames.Current;
+                    XmlAttribute attribute = attributes[i];
+                    string cssPropName = attribute.Name;
+                    if (!propertyProfile.IsKnownProperty(cssPropName))
+                    {
+                        continue;
+                    }
+
                     CssValue cssValue = (CssValue)GetPresentationAttribute(cssPropName);
                     if (cssValue != null)
                     {

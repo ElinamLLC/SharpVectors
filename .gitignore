@@ -262,3 +262,4 @@ Samples/WpfTestOtherSvg/Output/Tests
 # Third-party library source codes
 Libraries/Sources
 Memo/
+Tests/SharpVectorsRenderingWpf/Data/Issue320_DenseSVG.svg

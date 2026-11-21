@@ -24,6 +24,7 @@ namespace SharpVectors.Dom.Css
         private static CssPropertyProfile _svgProfile;
 
         private IDictionary<string, CssProperty> _properties;
+        private ISet<string> _propertyNames;
 
         #endregion
 
@@ -32,6 +33,7 @@ namespace SharpVectors.Dom.Css
         public CssPropertyProfile()
         {
             _properties = new Dictionary<string, CssProperty>(StringComparer.OrdinalIgnoreCase);
+            _propertyNames = new HashSet<string>(StringComparer.Ordinal);
         }
 
         #endregion
@@ -69,6 +71,11 @@ namespace SharpVectors.Dom.Css
             return _properties.Keys;
         }
 
+        public bool IsKnownProperty(string propertyName)
+        {
+            return _propertyNames.Contains(propertyName);
+        }
+
         public string GetInitialValue(string propertyName)
         {
             if (_properties.ContainsKey(propertyName))
@@ -104,6 +111,7 @@ namespace SharpVectors.Dom.Css
         public void Add(string propertyName, bool isInheritable, string initialValue)
         {
             _properties.Add(propertyName, new CssProperty(isInheritable, initialValue));
+            _propertyNames.Add(propertyName);
         }
 
         #endregion

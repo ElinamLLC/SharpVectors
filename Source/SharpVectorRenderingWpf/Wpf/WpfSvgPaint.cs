@@ -82,6 +82,10 @@ namespace SharpVectors.Renderers.Wpf
             {
                 return value;
             }
+            if (value.IndexOf("var(", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return value.Trim();
+            }
 
             // Delegate to the enhanced CSS variable resolver with cycle detection and fallback chains
             string resolved = CssVariableResolver.ResolveVariables(value);
@@ -232,19 +236,19 @@ namespace SharpVectors.Renderers.Wpf
 
         public Pen GetPen(Geometry geometry, bool setOpacity = true)
         {
+            SvgPaintType paintType = this.PaintType;
+            if (paintType == SvgPaintType.None)
+            {
+                return null;
+            }
+
             double strokeWidth = GetStrokeWidth();
             if (strokeWidth.Equals(0.0d))
                 return null;
 
             WpfSvgPaintContext paintContext = null;
 
-            SvgPaintType paintType = this.PaintType;
-
             WpfSvgPaint stroke;
-            if (paintType == SvgPaintType.None)
-            {
-                return null;
-            }
             if (paintType == SvgPaintType.CurrentColor)
             {
                 stroke = new WpfSvgPaint(_context, _element, PropColor);

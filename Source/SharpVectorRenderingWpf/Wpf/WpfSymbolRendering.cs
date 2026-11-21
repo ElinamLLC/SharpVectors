@@ -386,7 +386,7 @@ namespace SharpVectors.Renderers.Wpf
 
             Rect clipRect = new Rect(x, y, width, height);
 
-            if (!clipRect.IsEmpty && !clipRect.Equals(this.GetRootBounds()))
+            if (this.ShouldClipOverflow() && !clipRect.IsEmpty && !clipRect.Equals(this.GetRootBounds()))
             {
                 drawGroup = new DrawingGroup();
                 drawGroup.ClipGeometry = new RectangleGeometry(clipRect);

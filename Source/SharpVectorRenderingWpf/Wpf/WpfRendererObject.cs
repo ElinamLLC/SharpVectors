@@ -373,7 +373,7 @@ namespace SharpVectors.Renderers.Wpf
             {
                 geometry.Figures = PathFigureCollection.Parse(pathScript);
 
-                bool hasBacktracking = SmoothBacktrackingJoins(geometry);
+                bool hasBacktracking = NormalizePathGeometry(geometry);
                 if (hasBacktracking)
                 {
                     return CreateGeometry(element);
@@ -416,7 +416,7 @@ namespace SharpVectors.Renderers.Wpf
             }
         }
 
-        private static bool SmoothBacktrackingJoins(PathGeometry geometry)
+        private static bool NormalizePathGeometry(PathGeometry geometry)
         {
             if (geometry == null || geometry.Figures == null || geometry.Figures.Count == 0)
             {
@@ -432,11 +432,23 @@ namespace SharpVectors.Renderers.Wpf
                 bool hasPreviousVector = false;
                 LineSegment previousLineSegment = null;
 
-                foreach (var segment in figure.Segments)
+                for (int i = 0; i < figure.Segments.Count; i++)
                 {
+                    PathSegment segment = figure.Segments[i];
                     if (segment == null || !segment.IsStroked)
                     {
                         continue;
+                    }
+
+                    ArcSegment arc = segment as ArcSegment;
+                    if (arc != null && IsEffectivelyLinearArc(arc.Size.Width, arc.Size.Height,
+                        arc.IsLargeArc, previousPoint, arc.Point))
+                    {
+                        var line = new LineSegment(arc.Point, arc.IsStroked)
+                        {
+                            IsSmoothJoin = arc.IsSmoothJoin
+                        };
+                        figure.Segments[i] = segment = line;
                     }
 
                     if (segment is LineSegment lineSegment)
@@ -491,28 +503,7 @@ namespace SharpVectors.Renderers.Wpf
                     }
                     else
                     {
-                        Point currentPoint = previousPoint;
-
-                        if (segment is BezierSegment bezier)
-                        {
-                            currentPoint = bezier.Point3;
-                        }
-                        else if (segment is QuadraticBezierSegment quadraticBezier)
-                        {
-                            currentPoint = quadraticBezier.Point2;
-                        }
-                        else if (segment is ArcSegment arc)
-                        {
-                            currentPoint = arc.Point;
-                        }
-                        else if (segment is PolyBezierSegment polyBezier && polyBezier.Points.Count > 0)
-                        {
-                            currentPoint = polyBezier.Points[polyBezier.Points.Count - 1];
-                        }
-                        else if (segment is PolyQuadraticBezierSegment polyQuadratic && polyQuadratic.Points.Count > 0)
-                        {
-                            currentPoint = polyQuadratic.Points[polyQuadratic.Points.Count - 1];
-                        }
+                        Point currentPoint = GetSegmentEndPoint(segment, previousPoint);
 
                         Vector currentVector = currentPoint - previousPoint;
                         hasPreviousVector = currentVector.LengthSquared > 1e-12;
@@ -544,6 +535,71 @@ namespace SharpVectors.Renderers.Wpf
 
             double dot = previousVector.X * currentVector.X + previousVector.Y * currentVector.Y;
             return dot < 0;
+        }
+
+        private static Point GetSegmentEndPoint(PathSegment segment, Point currentPoint)
+        {
+            if (segment is LineSegment line)
+            {
+                return line.Point;
+            }
+            if (segment is BezierSegment bezier)
+            {
+                return bezier.Point3;
+            }
+            if (segment is QuadraticBezierSegment quadraticBezier)
+            {
+                return quadraticBezier.Point2;
+            }
+            if (segment is ArcSegment arc)
+            {
+                return arc.Point;
+            }
+            if (segment is PolyLineSegment polyLine && polyLine.Points.Count > 0)
+            {
+                return polyLine.Points[polyLine.Points.Count - 1];
+            }
+            if (segment is PolyBezierSegment polyBezier && polyBezier.Points.Count > 0)
+            {
+                return polyBezier.Points[polyBezier.Points.Count - 1];
+            }
+            if (segment is PolyQuadraticBezierSegment polyQuadraticBezier && polyQuadraticBezier.Points.Count > 0)
+            {
+                return polyQuadraticBezier.Points[polyQuadraticBezier.Points.Count - 1];
+            }
+
+            return currentPoint;
+        }
+
+        private static bool IsEffectivelyLinearArc(double rx, double ry, bool isLargeArc, Point startPoint, Point endPoint)
+        {
+            const double lineDeviationTolerance = 0.01;
+
+            if (isLargeArc)
+            {
+                return false;
+            }
+
+            rx = Math.Abs(rx);
+            ry = Math.Abs(ry);
+            double maxRadius = Math.Max(rx, ry);
+            double minRadius = Math.Min(rx, ry);
+            if (minRadius <= 0 || double.IsInfinity(maxRadius) || double.IsNaN(maxRadius))
+            {
+                return false;
+            }
+
+            double dx = endPoint.X - startPoint.X;
+            double dy = endPoint.Y - startPoint.Y;
+            double halfChord = Math.Sqrt(dx * dx + dy * dy) / 2;
+            double minimumCurvatureRadius = minRadius * (minRadius / maxRadius);
+            if (halfChord <= 0 || halfChord >= minimumCurvatureRadius || minimumCurvatureRadius <= 0)
+            {
+                return false;
+            }
+
+            double maximumDeviation = halfChord * halfChord / (2 * minimumCurvatureRadius);
+            return maximumDeviation <= lineDeviationTolerance;
         }
 
         public Geometry CreateGeometry(SvgPathElement element)
@@ -655,6 +711,11 @@ namespace SharpVectors.Renderers.Wpf
                         else if (pathArc.R1.Equals(0) || pathArc.R2.Equals(0))
                         {
                             // Ensure radii are valid
+                            pathFigure.Segments.Add(new LineSegment(new Point(ptXY.ValueX, ptXY.ValueY), true));
+                        }
+                        else if (IsEffectivelyLinearArc(pathArc.R1, pathArc.R2, pathArc.LargeArcFlag,
+                            new Point(lastPoint.ValueX, lastPoint.ValueY), new Point(ptXY.ValueX, ptXY.ValueY)))
+                        {
                             pathFigure.Segments.Add(new LineSegment(new Point(ptXY.ValueX, ptXY.ValueY), true));
                         }
                         else

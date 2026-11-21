@@ -30,6 +30,9 @@ namespace SharpVectors.Renderers.Texts
         public override void RenderText(SvgTextContentElement element,
             ref Point ctp, string text, double rotate, WpfTextPlacement placement)
         {
+            if (GetComputedFontSize(element) <= 0)
+                return;
+
             this.IsTextPath = true;
 
             this.RenderTextPath((SvgTextPathElement)element, ref ctp, rotate, placement);

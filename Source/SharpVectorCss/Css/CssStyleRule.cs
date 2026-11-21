@@ -94,11 +94,11 @@ namespace SharpVectors.Dom.Css
         protected internal override void GetStylesForElement(XmlElement elt, string pseudoElt, 
             MediaList ml, CssCollectedStyleDeclaration csd)
         {
-            XPathNavigator nav = elt.CreateNavigator();
+            XPathNavigator navigator = csd.GetSelectorNavigator(elt);
             foreach (CssXPathSelector sel in _xPathSelectors)
             {
                 // TODO: deal with pseudoElt
-                if (sel != null && sel.Matches(nav))
+                if (sel != null && sel.Matches(navigator))
                 {
                     ((CssStyleDeclaration)Style).GetStylesForElement(csd, sel.Specificity);
                     break;
