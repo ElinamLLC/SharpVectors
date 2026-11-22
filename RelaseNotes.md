@@ -17,6 +17,9 @@
     * Fixed: Unsupported/dynamic pseudo-classes no longer degrade to match-all during static CSS selector evaluation; they now safely evaluate to non-matching, preventing unintended broad styling (for example green viewport overlays in `styling-css-06-b.svg`).
     * Fixed: Anchor-wrapped text inside SVG `<text>` (for example `<text><a>...</a></text>`) now renders correctly in WPF text flow, restoring labels such as "Visited", "Unvisited", and "Hover me" in `styling-css-06-b.svg`.
     * Fixed: WPF vertical text now renders explicit 90-degree `glyph-orientation-vertical` values (including `90deg`) for direct text and nested `<tspan>` content instead of throwing.
+    * Fixed: WPF vertical text now centers automatically rotated Latin runs on the vertical baseline and avoids an extra trailing half-advance before following CJK runs.
+    * Fixed: WPF `baseline-shift="sub"` and `baseline-shift="super"` use distinct, reference-matched offsets, improving vertical text alignment in `text-align-06-b.svg`.
+    * Fixed: WPF system and document font lookup now preserves camel-case font-name normalization, allowing names such as `LucidaSansUnicode` to resolve to their installed family.
     * Fixed: WPF text rendering now safely ignores foreign-namespace/non-SVG elements that share text-content names (such as `<a>`), preventing invalid cast exceptions in cases like `struct-frag-05-t.svg` while preserving valid SVG anchor rendering.
     * Fixed: WPF path rendering now handles immediate backtracking line joins more robustly (including `paths-data-18-f.svg`) by avoiding spurious stroke spikes and using manual path geometry for affected optimized-path cases to preserve expected visual line extents.
     * Fixed: WPF path rendering now treats SVG arcs with negligible curvature as lines, preventing stray strokes from extremely large arc radii such as those in the Issue-162 volleyball.

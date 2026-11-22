@@ -1192,7 +1192,6 @@ namespace SharpVectors.Renderers.Wpf
 
                 if (WpfRendererObject.SplitByCaps(fontName, out normalizedName))
                 {
-                    normalizedName = fontName.Replace("-", " ");
                     if (_fontFamilyMap.ContainsKey(normalizedName))
                     {
                         return GetMatchingFontFamily(_fontFamilyMap[normalizedName], weight, style, stretch);

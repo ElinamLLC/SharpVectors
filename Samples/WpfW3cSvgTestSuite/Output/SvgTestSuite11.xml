@@ -480,9 +480,9 @@
         <test source="text-align-03-b.svg" title="text-align-03-b" state="success" comment="" description="Test for viewer capibility to handle the basics of the 'textAnchor' alignment property for 'text' and related elements." />
         <test source="text-align-04-b.svg" title="text-align-04-b" state="success" comment="" description="Test for viewer capibility to handle the basics of the 'text-anchor' alignment property for 'text' and related elements." />
         <test source="text-align-05-b.svg" title="text-align-05-b" state="success" comment="" description="Test 'text-anchor' property (vertical)." />
-        <test source="text-align-06-b.svg" title="text-align-06-b" state="partial" comment="" description="Tests various ways that the 'baseline-shift' property (vertical) can be altered." />
+        <test source="text-align-06-b.svg" title="text-align-06-b" state="success" comment="" description="Tests various ways that the 'baseline-shift' property (vertical) can be altered." />
         <test source="text-align-07-t.svg" title="text-align-07-t" state="partial" comment="" description="ISSUE - http://www.w3.org/2011/02/27-svg-irc#T22-20-51" />
-        <test source="text-align-08-b.svg" title="text-align-08-b" state="failure" comment="" description="ISSUE - http://www.w3.org/2011/02/27-svg-irc#T22-20-51" />
+        <test source="text-align-08-b.svg" title="text-align-08-b" state="partial" comment="" description="ISSUE - http://www.w3.org/2011/02/27-svg-irc#T22-20-51" />
         <test source="text-altglyph-01-b.svg" title="text-altglyph-01-b" state="success" comment="" description="Test 'altGlyph' facilities and many-to-many chars to glyphs." />
         <test source="text-altglyph-02-b.svg" title="text-altglyph-02-b" state="partial" comment="" description="Test glyph selection using altGlyphDef and altGlyphItem elements." />
         <test source="text-altglyph-03-b.svg" title="text-altglyph-03-b" state="partial" comment="" description="Test glyph selection using altGlyphDef and altGlyphItem elements." />
@@ -503,7 +503,7 @@
         <test source="text-fonts-204-t.svg" title="text-fonts-204-t" state="partial" comment="" description="This tests the 'font-weight' property when multiple weights are available. A font family with five weights is specified, with a fallback to 'serif'." />
         <test source="text-intro-01-t.svg" title="text-intro-01-t" state="success" comment="" description="Test left-to-right aspect of internationalized text." />
         <test source="text-intro-02-b.svg" title="text-intro-02-b" state="partial" comment="" description="Test various aspects of internationalized text, including left-to-right, right-to-left, and the following properties: 'writing-mode', 'direction' and 'unicode-bidi'." />
-        <test source="text-intro-03-b.svg" title="text-intro-03-b" state="partial" comment="" description="Test top-to-bottom internationalized text and the following properties: 'writing-mode', 'glyph-orientation-vertical', 'glyph-orientation-horizontal'." />
+        <test source="text-intro-03-b.svg" title="text-intro-03-b" state="success" comment="" description="Test top-to-bottom internationalized text and the following properties: 'writing-mode', 'glyph-orientation-vertical', 'glyph-orientation-horizontal'." />
         <test source="text-intro-04-t.svg" title="text-intro-04-t" state="success" comment="" description="Test basic aspect of internationalized text." />
         <test source="text-intro-05-t.svg" title="text-intro-05-t" state="failure" comment="" description="Tests Arabic text using various platform fonts. If these fonts are not available, a fallback font should be used that has Arabic glyphs. If such a font is not available, the 'missing glyph' (typically an open rectangle) should be displayed. It is an error to display the wrong Arabic glyphs, for example to display all isolate forms." />
         <test source="text-intro-06-t.svg" title="text-intro-06-t" state="success" comment="" description="This test ensures that mandatory ligatures in Arabic are displayed. This test uses WOFF fonts for rendering, with platform fonts for fallback." />

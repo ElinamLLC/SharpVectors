@@ -111,13 +111,7 @@ namespace SharpVectors.Renderers.Texts
                                     if (textRun.IsLatin || vertOrientation == 90)
                                     {
                                         GlyphRun glyphRun = glyphDrawing.GlyphRun;
-
-                                        IList<ushort> glyphIndices = glyphRun.GlyphIndices;
-                                        IDictionary<ushort, double> allGlyphWeights = glyphRun.GlyphTypeface.AdvanceWidths;
-                                        double lastAdvanceWeight =
-                                            allGlyphWeights[glyphIndices[glyphIndices.Count - 1]] * glyphRun.FontRenderingEmSize;
-
-                                        totalHeight += glyphRun.ComputeAlignmentBox().Width + lastAdvanceWeight / 2d;
+                                        totalHeight += GetTextRunAdvance(glyphRun, textRun, vertOrientation);
                                     }
                                     else
                                     {
@@ -135,13 +129,7 @@ namespace SharpVectors.Renderers.Texts
                                 if (textRun.IsLatin || vertOrientation == 90)
                                 {
                                     GlyphRun glyphRun = glyphDrawing.GlyphRun;
-
-                                    IList<UInt16> glyphIndices = glyphRun.GlyphIndices;
-                                    IDictionary<ushort, double> allGlyphWeights = glyphRun.GlyphTypeface.AdvanceWidths;
-                                    double lastAdvanceWeight =
-                                        allGlyphWeights[glyphIndices[glyphIndices.Count - 1]] * glyphRun.FontRenderingEmSize;
-
-                                    totalHeight += glyphRun.ComputeAlignmentBox().Width + lastAdvanceWeight / 2d;
+                                    totalHeight += GetTextRunAdvance(glyphRun, textRun, vertOrientation);
                                 }
                                 else
                                 {
@@ -284,13 +272,7 @@ namespace SharpVectors.Renderers.Texts
                                     if (textRun.IsLatin || vertOrientation == 90)
                                     {
                                         GlyphRun glyphRun = glyphDrawing.GlyphRun;
-
-                                        IList<ushort> glyphIndices = glyphRun.GlyphIndices;
-                                        IDictionary<ushort, double> allGlyphWeights = glyphRun.GlyphTypeface.AdvanceWidths;
-                                        double lastAdvanceWeight =
-                                            allGlyphWeights[glyphIndices[glyphIndices.Count - 1]] * glyphRun.FontRenderingEmSize;
-
-                                        totalHeight += glyphRun.ComputeAlignmentBox().Width + lastAdvanceWeight / 2d;
+                                        totalHeight += GetTextRunAdvance(glyphRun, textRun, vertOrientation);
                                     }
                                     else
                                     {
@@ -308,13 +290,7 @@ namespace SharpVectors.Renderers.Texts
                                 if (textRun.IsLatin || vertOrientation == 90)
                                 {
                                     GlyphRun glyphRun = glyphDrawing.GlyphRun;
-
-                                    IList<ushort> glyphIndices = glyphRun.GlyphIndices;
-                                    IDictionary<ushort, double> allGlyphWeights = glyphRun.GlyphTypeface.AdvanceWidths;
-                                    double lastAdvanceWeight =
-                                        allGlyphWeights[glyphIndices[glyphIndices.Count - 1]] * glyphRun.FontRenderingEmSize;
-
-                                    totalHeight += glyphRun.ComputeAlignmentBox().Width + lastAdvanceWeight / 2d;
+                                    totalHeight += GetTextRunAdvance(glyphRun, textRun, vertOrientation);
                                 }
                                 else
                                 {
@@ -374,6 +350,23 @@ namespace SharpVectors.Renderers.Texts
         #endregion
 
         #region Private Methods
+
+        private static double GetTextRunAdvance(GlyphRun glyphRun, WpfTextRun textRun,
+            int vertOrientation)
+        {
+            double runAdvance = glyphRun.ComputeAlignmentBox().Width;
+            if (textRun.IsLatin && vertOrientation == -1)
+            {
+                return runAdvance;
+            }
+
+            IList<ushort> glyphIndices = glyphRun.GlyphIndices;
+            IDictionary<ushort, double> advanceWidths = glyphRun.GlyphTypeface.AdvanceWidths;
+            double lastAdvance = advanceWidths[glyphIndices[glyphIndices.Count - 1]] *
+                glyphRun.FontRenderingEmSize;
+
+            return runAdvance + lastAdvance / 2d;
+        }
 
         private static int GetVerticalGlyphOrientation(SvgTextContentElement element)
         {
@@ -526,7 +519,7 @@ namespace SharpVectors.Renderers.Texts
 
                 if (textRun.IsLatin && textRun.VerticalOrientation == -1)
                 {
-                    yCorrection = yCorrection + formattedText.OverhangAfter * 1.5;
+                    yCorrection = formattedText.Height / 2;
                 }
 
                 Point textPoint = new Point(ctp.X, ctp.Y - yCorrection);

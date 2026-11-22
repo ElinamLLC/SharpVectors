@@ -210,7 +210,7 @@ namespace SharpVectors.Renderers.Texts
                 }
                 else if (string.Equals(sBaselineShift, "sub", comparer))
                 {
-                    shiftBy = -0.6F * textFontSize;
+                    shiftBy = -0.8F * textFontSize;
                 }
                 else if (string.Equals(sBaselineShift, "super", comparer))
                 {

@@ -240,6 +240,13 @@ namespace SharpVectors.Renderers.Wpf
 
             var comparer = StringComparison.OrdinalIgnoreCase;
 
+            bool isVertical = false;
+            string writingMode = _textElement.GetPropertyValue("writing-mode");
+            if (!string.IsNullOrWhiteSpace(writingMode) && string.Equals(writingMode, "tb", comparer))
+            {
+                isVertical = true;
+            }
+
             Point ctp = new Point(0, 0); // current text position
 
             WpfTextPlacement placement = WpfTextPlacement.Create(_textElement, ctp, _textContext.IsTextPath);
@@ -280,11 +287,11 @@ namespace SharpVectors.Renderers.Wpf
                     }
                     else if (string.Equals(sBaselineShift, "sub", comparer))
                     {
-                        shiftBy = -0.6F * textFontSize;
+                        shiftBy = -0.8F * textFontSize;
                     }
                     else if (string.Equals(sBaselineShift, "super", comparer))
                     {
-                        shiftBy = 0.6F * textFontSize;
+                        shiftBy = (isVertical ? 1.2F : 0.6F) * textFontSize;
                     }
                     else if (string.Equals(sBaselineShift, CssConstants.ValBaseline, comparer))
                     {
@@ -311,13 +318,6 @@ namespace SharpVectors.Renderers.Wpf
             }
 
             XmlNodeType nodeType = XmlNodeType.None;
-
-            bool isVertical = false;
-            string writingMode = _textElement.GetPropertyValue("writing-mode");
-            if (!string.IsNullOrWhiteSpace(writingMode) && string.Equals(writingMode, "tb", comparer))
-            {
-                isVertical = true;
-            }
 
             if (_svgElement.ChildNodes.Count == 1)
             {
@@ -1182,11 +1182,11 @@ namespace SharpVectors.Renderers.Wpf
                 }
                 else if (string.Equals(sBaselineShift, "sub", comparer))
                 {
-                    shiftBy = -0.6F * textFontSize;
+                    shiftBy = -0.8F * textFontSize;
                 }
                 else if (string.Equals(sBaselineShift, "super", comparer))
                 {
-                    shiftBy = 0.6F * textFontSize;
+                    shiftBy = (isVertical ? 1.2F : 0.6F) * textFontSize;
                 }
                 else if (string.Equals(sBaselineShift, CssConstants.ValBaseline, comparer))
                 {

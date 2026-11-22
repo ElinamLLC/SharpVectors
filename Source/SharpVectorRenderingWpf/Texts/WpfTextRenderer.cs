@@ -1474,7 +1474,6 @@ namespace SharpVectors.Renderers.Texts
 
                 if (SplitByCaps(fontName, out normalizedName))
                 {
-                    normalizedName = fontName.Replace("-", " ");
                     if (_systemFonts.ContainsKey(normalizedName))
                     {
                         return _systemFonts[normalizedName];

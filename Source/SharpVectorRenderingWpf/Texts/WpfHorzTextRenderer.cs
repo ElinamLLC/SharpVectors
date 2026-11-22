@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 
 using System.Windows;
 using System.Windows.Media;
@@ -12,6 +13,11 @@ namespace SharpVectors.Renderers.Texts
     public sealed class WpfHorzTextRenderer : WpfTextRenderer
     {
         #region Private Fields
+
+        private const double IdeographicBaselineOffsetRatio = 0.25;
+        private static readonly Dictionary<string, double> HangingBaselineRatioCache =
+            new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private static readonly object HangingBaselineRatioCacheLock = new object();
 
         #endregion
 
@@ -213,7 +219,10 @@ namespace SharpVectors.Renderers.Texts
                         }
                         else
                         {
-                            textGeometry = formattedText.BuildGeometry(textPoint);
+                            textGeometry = ContainsBaselineAdjustedScript(text)
+                                ? this.BuildGeometryWithScriptBaselineAdjustments(formattedText, textPoint,
+                                    element, emSize)
+                                : formattedText.BuildGeometry(textPoint);
                         }
 
                         if (textGeometry != null && !textGeometry.IsEmpty())
@@ -233,9 +242,9 @@ namespace SharpVectors.Renderers.Texts
                             }
                             else
                             {
-                                _drawContext.DrawText(formattedText, textPoint);
+                                this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                                    textPoint, element, text, emSize);
                             }
-                            //_drawContext.DrawText(formattedText, textPoint);
                         }
                     }
                     else
@@ -248,9 +257,9 @@ namespace SharpVectors.Renderers.Texts
                         }
                         else
                         {
-                            _drawContext.DrawText(formattedText, textPoint);
+                            this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                                textPoint, element, text, emSize);
                         }
-                        //_drawContext.DrawText(formattedText, textPoint);
                     }
 
                     //float bboxWidth = (float)formattedText.Width;
@@ -339,7 +348,10 @@ namespace SharpVectors.Renderers.Texts
                     }
                     else
                     {
-                        textGeometry = formattedText.BuildGeometry(textPoint);
+                        textGeometry = ContainsBaselineAdjustedScript(text)
+                            ? this.BuildGeometryWithScriptBaselineAdjustments(formattedText, textPoint,
+                                element, emSize)
+                            : formattedText.BuildGeometry(textPoint);
                     }
 
                     if (textGeometry != null && !textGeometry.IsEmpty())
@@ -360,9 +372,9 @@ namespace SharpVectors.Renderers.Texts
                         }
                         else
                         {
-                            _drawContext.DrawText(formattedText, textPoint);
+                                this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                                textPoint, element, text, emSize);
                         }
-                        //_drawContext.DrawText(formattedText, textPoint);
                     }
                 }
                 else
@@ -375,9 +387,9 @@ namespace SharpVectors.Renderers.Texts
                     }
                     else
                     {
-                        _drawContext.DrawText(formattedText, textPoint);
+                        this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                            textPoint, element, text, emSize);
                     }
-                    //_drawContext.DrawText(formattedText, textPoint);
                 }
 
                 //float bboxWidth = (float)formattedText.Width;
@@ -626,7 +638,10 @@ namespace SharpVectors.Renderers.Texts
                         }
                         else
                         {
-                            textGeometry = formattedText.BuildGeometry(textPoint);
+                            textGeometry = ContainsBaselineAdjustedScript(text)
+                                ? this.BuildGeometryWithScriptBaselineAdjustments(formattedText, textPoint,
+                                    element, emSize)
+                                : formattedText.BuildGeometry(textPoint);
                         }
 
                         if (textGeometry != null && !textGeometry.IsEmpty())
@@ -647,9 +662,9 @@ namespace SharpVectors.Renderers.Texts
                             }
                             else
                             {
-                                _drawContext.DrawText(formattedText, textPoint);
+                                this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                                    textPoint, element, text, emSize);
                             }
-                            //_drawContext.DrawText(formattedText, textPoint);
                         }
                     }
                     else
@@ -662,9 +677,9 @@ namespace SharpVectors.Renderers.Texts
                         }
                         else
                         {
-                            _drawContext.DrawText(formattedText, textPoint);
+                            this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                                textPoint, element, text, emSize);
                         }
-                        //_drawContext.DrawText(formattedText, textPoint);
                     }
 
                     //float bboxWidth = (float)formattedText.Width;
@@ -767,7 +782,10 @@ namespace SharpVectors.Renderers.Texts
                     }
                     else
                     {
-                        textGeometry = formattedText.BuildGeometry(textPoint);
+                        textGeometry = ContainsBaselineAdjustedScript(text)
+                            ? this.BuildGeometryWithScriptBaselineAdjustments(formattedText, textPoint,
+                                element, emSize)
+                            : formattedText.BuildGeometry(textPoint);
                     }
 
                     if (textGeometry != null && !textGeometry.IsEmpty())
@@ -788,9 +806,9 @@ namespace SharpVectors.Renderers.Texts
                         }
                         else
                         {
-                            _drawContext.DrawText(formattedText, textPoint);
+                                this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                                textPoint, element, text, emSize);
                         }
-                        //_drawContext.DrawText(formattedText, textPoint);
                     }
                 }
                 else
@@ -803,9 +821,9 @@ namespace SharpVectors.Renderers.Texts
                     }
                     else
                     {
-                        _drawContext.DrawText(formattedText, textPoint);
+                        this.DrawTextWithScriptBaselineAdjustments(_drawContext, formattedText,
+                            textPoint, element, text, emSize);
                     }
-                    //_drawContext.DrawText(formattedText, textPoint);
                 }
 
                 //float bboxWidth = (float)formattedText.Width;
@@ -828,6 +846,463 @@ namespace SharpVectors.Renderers.Texts
         #endregion
 
         #region Private Methods
+
+        private void DrawTextWithScriptBaselineAdjustments(DrawingContext drawingContext,
+            FormattedText formattedText, Point origin, SvgTextContentElement element, string text,
+            double fontSize)
+        {
+            if (!ContainsBaselineAdjustedScript(text))
+            {
+                drawingContext.DrawText(formattedText, origin);
+                return;
+            }
+
+            var drawing = new DrawingGroup();
+            using (DrawingContext textContext = drawing.Open())
+            {
+                textContext.DrawText(formattedText, origin);
+            }
+
+            double referenceFontSize = GetBaselineReferenceFontSize(element, fontSize);
+            double alphabeticBaseline = origin.Y + formattedText.Baseline;
+            ApplyScriptBaselineAdjustments(drawing, alphabeticBaseline, referenceFontSize);
+            drawingContext.DrawDrawing(drawing);
+        }
+
+        private Geometry BuildGeometryWithScriptBaselineAdjustments(FormattedText formattedText, Point origin,
+            SvgTextContentElement element, double fontSize)
+        {
+            var drawing = new DrawingGroup();
+            using (DrawingContext textContext = drawing.Open())
+            {
+                textContext.DrawText(formattedText, origin);
+            }
+
+            double referenceFontSize = GetBaselineReferenceFontSize(element, fontSize);
+            double alphabeticBaseline = origin.Y + formattedText.Baseline;
+            var geometry = new GeometryGroup();
+            AddScriptBaselineGeometry(drawing, geometry, alphabeticBaseline, referenceFontSize);
+
+            return geometry.Children.Count == 0 ? formattedText.BuildGeometry(origin) : geometry;
+        }
+
+        private static void AddScriptBaselineGeometry(Drawing drawing, GeometryGroup geometry,
+            double alphabeticBaseline, double referenceFontSize)
+        {
+            GlyphRunDrawing glyphDrawing = drawing as GlyphRunDrawing;
+            if (glyphDrawing != null)
+            {
+                GlyphRun glyphRun = glyphDrawing.GlyphRun;
+                Geometry glyphGeometry = glyphRun.BuildGeometry();
+                Rect geometryBounds = glyphGeometry.Bounds;
+                if (!geometryBounds.IsEmpty)
+                {
+                    double targetBaseline = 0;
+                    double glyphAnchor = 0;
+                    bool adjustGeometry = false;
+                    if (IsDevanagariRun(glyphRun))
+                    {
+                        targetBaseline = alphabeticBaseline -
+                            GetHangingBaselineRatio(glyphRun.GlyphTypeface) * referenceFontSize;
+                        glyphAnchor = geometryBounds.Top;
+                        adjustGeometry = true;
+                    }
+                    else if (IsIdeographicRun(glyphRun) && HasUnavailableBaselineMetrics(glyphRun.GlyphTypeface))
+                    {
+                        targetBaseline = alphabeticBaseline +
+                            IdeographicBaselineOffsetRatio * referenceFontSize;
+                        glyphAnchor = geometryBounds.Bottom;
+                        adjustGeometry = true;
+                    }
+                    else if (IsLatinRun(glyphRun) && HasUnavailableBaselineMetrics(glyphRun.GlyphTypeface) &&
+                        geometryBounds.Bottom < alphabeticBaseline)
+                    {
+                        targetBaseline = alphabeticBaseline;
+                        glyphAnchor = geometryBounds.Bottom;
+                        adjustGeometry = true;
+                    }
+
+                    if (adjustGeometry)
+                    {
+                        glyphGeometry = new GeometryGroup
+                        {
+                            Transform = new TranslateTransform(0, targetBaseline - glyphAnchor),
+                            Children = { glyphGeometry }
+                        };
+                    }
+                }
+
+                geometry.Children.Add(glyphGeometry);
+                return;
+            }
+
+            DrawingGroup drawingGroup = drawing as DrawingGroup;
+            if (drawingGroup != null)
+            {
+                var nestedGeometry = new GeometryGroup();
+                foreach (Drawing child in drawingGroup.Children)
+                {
+                    AddScriptBaselineGeometry(child, nestedGeometry, alphabeticBaseline,
+                        referenceFontSize);
+                }
+
+                if (nestedGeometry.Children.Count > 0)
+                {
+                    nestedGeometry.Transform = drawingGroup.Transform;
+                    geometry.Children.Add(nestedGeometry);
+                }
+            }
+        }
+
+        private static double GetBaselineReferenceFontSize(SvgTextContentElement element,
+            double fallbackFontSize)
+        {
+            SvgTextContentElement textElement = element;
+            while (textElement != null && !string.Equals(textElement.LocalName, "text",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                textElement = textElement.ParentNode as SvgTextContentElement;
+            }
+
+            return textElement == null ? fallbackFontSize : GetComputedFontSize(textElement);
+        }
+
+        private static void ApplyScriptBaselineAdjustments(DrawingGroup drawing, double alphabeticBaseline,
+            double referenceFontSize)
+        {
+            for (int i = 0; i < drawing.Children.Count; i++)
+            {
+                Drawing child = drawing.Children[i];
+                GlyphRunDrawing glyphDrawing = child as GlyphRunDrawing;
+                if (glyphDrawing != null)
+                {
+                    GlyphRun glyphRun = glyphDrawing.GlyphRun;
+                    Rect inkBounds = glyphRun.ComputeInkBoundingBox();
+                    if (!inkBounds.IsEmpty)
+                    {
+                        double targetBaseline;
+                        double glyphAnchor;
+                        if (IsDevanagariRun(glyphRun))
+                        {
+                            targetBaseline = alphabeticBaseline -
+                                GetHangingBaselineRatio(glyphRun.GlyphTypeface) * referenceFontSize;
+                            glyphAnchor = glyphRun.BaselineOrigin.Y + inkBounds.Top;
+                        }
+                        else if (IsIdeographicRun(glyphRun) && HasUnavailableBaselineMetrics(glyphRun.GlyphTypeface))
+                        {
+                            targetBaseline = alphabeticBaseline +
+                                IdeographicBaselineOffsetRatio * referenceFontSize;
+                            glyphAnchor = glyphRun.BaselineOrigin.Y + inkBounds.Bottom;
+                        }
+                        else if (IsLatinRun(glyphRun) && HasUnavailableBaselineMetrics(glyphRun.GlyphTypeface) &&
+                            glyphRun.BaselineOrigin.Y + inkBounds.Bottom < alphabeticBaseline)
+                        {
+                            targetBaseline = alphabeticBaseline;
+                            glyphAnchor = glyphRun.BaselineOrigin.Y + inkBounds.Bottom;
+                        }
+                        else
+                        {
+                            continue;
+                        }
+
+                        double verticalShift = targetBaseline - glyphAnchor;
+                        if (Math.Abs(verticalShift) > 0.01)
+                        {
+                            var shiftedDrawing = new DrawingGroup
+                            {
+                                Transform = new TranslateTransform(0, verticalShift)
+                            };
+                            shiftedDrawing.Children.Add(child);
+                            drawing.Children[i] = shiftedDrawing;
+                        }
+                    }
+                }
+                else
+                {
+                    DrawingGroup nestedGroup = child as DrawingGroup;
+                    if (nestedGroup != null)
+                    {
+                        ApplyScriptBaselineAdjustments(nestedGroup, alphabeticBaseline, referenceFontSize);
+                    }
+                }
+            }
+        }
+
+        private static bool ContainsBaselineAdjustedScript(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                int codePoint = text[i];
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    codePoint = char.ConvertToUtf32(text[i], text[++i]);
+                }
+
+                if ((codePoint >= 0x0900 && codePoint <= 0x097F) || IsIdeographicCodePoint(codePoint))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsLatinRun(GlyphRun glyphRun)
+        {
+            IList<char> characters = glyphRun.Characters;
+            if (characters == null || characters.Count == 0)
+            {
+                return false;
+            }
+
+            bool hasLatinLetter = false;
+            for (int i = 0; i < characters.Count; i++)
+            {
+                char character = characters[i];
+                if (char.IsHighSurrogate(character) && i + 1 < characters.Count &&
+                    char.IsLowSurrogate(characters[i + 1]))
+                {
+                    return false;
+                }
+
+                if (char.IsLetter(character))
+                {
+                    if (character > '\u024F')
+                    {
+                        return false;
+                    }
+                    hasLatinLetter = true;
+                }
+                else if (!char.IsPunctuation(character) && !char.IsDigit(character) &&
+                    !char.IsWhiteSpace(character))
+                {
+                    return false;
+                }
+            }
+
+            return hasLatinLetter;
+        }
+
+        private static bool IsDevanagariRun(GlyphRun glyphRun)
+        {
+            IList<char> characters = glyphRun.Characters;
+            if (characters == null || characters.Count == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < characters.Count; i++)
+            {
+                char character = characters[i];
+                if (character == '\u200C' || character == '\u200D' ||
+                    (character >= '\uFE00' && character <= '\uFE0F'))
+                {
+                    continue;
+                }
+                if (character < '\u0900' || character > '\u097F')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsIdeographicRun(GlyphRun glyphRun)
+        {
+            IList<char> characters = glyphRun.Characters;
+            if (characters == null || characters.Count == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < characters.Count; i++)
+            {
+                int codePoint = characters[i];
+                if (char.IsHighSurrogate(characters[i]) && i + 1 < characters.Count &&
+                    char.IsLowSurrogate(characters[i + 1]))
+                {
+                    codePoint = char.ConvertToUtf32(characters[i], characters[++i]);
+                }
+
+                if (codePoint == 0x200C || codePoint == 0x200D ||
+                    (codePoint >= 0xFE00 && codePoint <= 0xFE0F) ||
+                    (codePoint >= 0xE0100 && codePoint <= 0xE01EF))
+                {
+                    continue;
+                }
+                if (!IsIdeographicCodePoint(codePoint))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsIdeographicCodePoint(int codePoint)
+        {
+            return (codePoint >= 0x2E80 && codePoint <= 0x2FFF) ||
+                (codePoint >= 0x3000 && codePoint <= 0x303F) ||
+                (codePoint >= 0x3400 && codePoint <= 0x4DBF) ||
+                (codePoint >= 0x4E00 && codePoint <= 0x9FFF) ||
+                (codePoint >= 0xF900 && codePoint <= 0xFAFF) ||
+                (codePoint >= 0x20000 && codePoint <= 0x2FA1F) ||
+                (codePoint >= 0x30000 && codePoint <= 0x3134F);
+        }
+
+        private static bool HasUnavailableBaselineMetrics(GlyphTypeface glyphTypeface)
+        {
+            return glyphTypeface.Baseline.Equals(1.0) && glyphTypeface.Height.Equals(1.0);
+        }
+
+        private static double GetHangingBaselineRatio(GlyphTypeface glyphTypeface)
+        {
+            string fontUri = glyphTypeface.FontUri == null ? string.Empty :
+                glyphTypeface.FontUri.AbsoluteUri;
+            lock (HangingBaselineRatioCacheLock)
+            {
+                double cachedRatio;
+                if (HangingBaselineRatioCache.TryGetValue(fontUri, out cachedRatio))
+                {
+                    return cachedRatio;
+                }
+            }
+
+            double ratio;
+            if (!TryReadOpenTypeHangingBaselineRatio(glyphTypeface, out ratio))
+            {
+                ratio = (glyphTypeface.XHeight + glyphTypeface.CapsHeight) / 2.0;
+                if (double.IsNaN(ratio) || double.IsInfinity(ratio) || ratio <= 0 || ratio >= 1.5)
+                {
+                    ratio = 0.6;
+                }
+            }
+
+            lock (HangingBaselineRatioCacheLock)
+            {
+                HangingBaselineRatioCache[fontUri] = ratio;
+            }
+
+            return ratio;
+        }
+
+        private static bool TryReadOpenTypeHangingBaselineRatio(GlyphTypeface glyphTypeface,
+            out double ratio)
+        {
+            ratio = 0;
+            Uri fontUri = glyphTypeface.FontUri;
+            if (fontUri == null || !fontUri.IsFile ||
+                !glyphTypeface.Baseline.Equals(1.0) || !glyphTypeface.Height.Equals(1.0))
+            {
+                return false;
+            }
+
+            string fontPath = fontUri.LocalPath;
+            if (!string.Equals(Path.GetExtension(fontPath), ".otf", StringComparison.OrdinalIgnoreCase) ||
+                !File.Exists(fontPath))
+            {
+                return false;
+            }
+
+            try
+            {
+                using (var stream = new FileStream(fontPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new BinaryReader(stream))
+                {
+                    if (stream.Length < 12)
+                    {
+                        return false;
+                    }
+
+                    uint signature = ReadUInt32BigEndian(reader);
+                    if (signature != 0x00010000 && signature != 0x4F54544F)
+                    {
+                        return false;
+                    }
+
+                    stream.Position = 4;
+                    ushort tableCount = ReadUInt16BigEndian(reader);
+                    if (tableCount == 0 || tableCount > 4096)
+                    {
+                        return false;
+                    }
+
+                    stream.Position = 12;
+                    long os2Offset = -1;
+                    uint os2Length = 0;
+                    long headOffset = -1;
+                    uint headLength = 0;
+                    for (int i = 0; i < tableCount; i++)
+                    {
+                        uint tag = ReadUInt32BigEndian(reader);
+                        ReadUInt32BigEndian(reader);
+                        uint tableOffset = ReadUInt32BigEndian(reader);
+                        uint tableLength = ReadUInt32BigEndian(reader);
+                        if (tag == 0x4F532F32)
+                        {
+                            os2Offset = tableOffset;
+                            os2Length = tableLength;
+                        }
+                        else if (tag == 0x68656164)
+                        {
+                            headOffset = tableOffset;
+                            headLength = tableLength;
+                        }
+                    }
+
+                    if (os2Offset < 0 || os2Length < 74 || os2Offset + os2Length > stream.Length ||
+                        headOffset < 0 || headLength < 20 || headOffset + headLength > stream.Length)
+                    {
+                        return false;
+                    }
+
+                    stream.Position = headOffset + 18;
+                    ushort unitsPerEm = ReadUInt16BigEndian(reader);
+                    if (unitsPerEm == 0)
+                    {
+                        return false;
+                    }
+
+                    stream.Position = os2Offset + 68;
+                    short ascender = ReadInt16BigEndian(reader);
+                    ReadInt16BigEndian(reader);
+                    short lineGap = ReadInt16BigEndian(reader);
+
+                    ratio = (ascender + lineGap) / (double)unitsPerEm;
+                    return ratio > 0 && ratio < 1.5;
+                }
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        private static ushort ReadUInt16BigEndian(BinaryReader reader)
+        {
+            return (ushort)((reader.ReadByte() << 8) | reader.ReadByte());
+        }
+
+        private static short ReadInt16BigEndian(BinaryReader reader)
+        {
+            return unchecked((short)ReadUInt16BigEndian(reader));
+        }
+
+        private static uint ReadUInt32BigEndian(BinaryReader reader)
+        {
+            return ((uint)reader.ReadByte() << 24) | ((uint)reader.ReadByte() << 16) |
+                ((uint)reader.ReadByte() << 8) | reader.ReadByte();
+        }
 
         /// <summary>
         /// Draws a FormattedText object at a specified point, with a calculated
