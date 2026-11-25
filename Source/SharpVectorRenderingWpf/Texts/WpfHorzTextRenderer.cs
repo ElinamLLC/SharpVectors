@@ -47,9 +47,17 @@ namespace SharpVectors.Renderers.Texts
             var fontFamilyInfo = GetTextFontFamilyInfo(element);
 
             WpfTextStringFormat stringFormat = GetTextStringFormat(element);
+            string unicodeBidi = element.GetPropertyValue("unicode-bidi");
+            bool hasGlyphPositions = placement != null && placement.HasPositions;
+            bool hasCharacterSpacing = !string.IsNullOrWhiteSpace(element.GetAttribute("letter-spacing")) ||
+                !string.IsNullOrWhiteSpace(element.GetAttribute("word-spacing"));
+            bool useGlyphTextBuilderForBidiOverride =
+                string.Equals(unicodeBidi, "bidi-override", StringComparison.OrdinalIgnoreCase) &&
+                WpfBidiText.ContainsHebrew(text) && !hasGlyphPositions && !hasCharacterSpacing;
 
             if (fontFamilyInfo.FontFamilyType == WpfFontFamilyType.Svg ||
-                fontFamilyInfo.FontFamilyType == WpfFontFamilyType.Private)
+                fontFamilyInfo.FontFamilyType == WpfFontFamilyType.Private ||
+                useGlyphTextBuilderForBidiOverride)
             {
                 WpfTextTuple textInfo = new WpfTextTuple(fontFamilyInfo, emSize, stringFormat, element);
                 this.RenderText(textInfo, ref ctp, text, rotate, placement);
@@ -105,7 +113,7 @@ namespace SharpVectors.Renderers.Texts
             }
 
             TextDecorationCollection textDecors = GetTextDecoration(element);
-            TextAlignment alignment = stringFormat.Alignment;
+            TextAlignment alignment = GetWpfTextAlignment(stringFormat);
 
             bool hasWordSpacing  = false;
             string wordSpaceText = element.GetAttribute("word-spacing");
@@ -125,18 +133,31 @@ namespace SharpVectors.Renderers.Texts
                 hasLetterSpacing = true;
             }
 
-            bool isRotatePosOnly = false;
-
             IList<WpfTextPosition> textPositions = null;
             int textPosCount = 0;
             if ((placement != null && placement.HasPositions))
             {
                 textPositions   = placement.Positions;
                 textPosCount    = textPositions.Count;
-                isRotatePosOnly = placement.IsRotateOnly;
             }
 
             var typeFace = new Typeface(fontFamily, fontStyle, fontWeight, fontStretch);
+
+            if ((hasLetterSpacing || hasWordSpacing || textPositions != null) &&
+                !HasMultiplePositionedChunks(textPositions) &&
+                alignment != TextAlignment.Left)
+            {
+#if DOTNET40 || DOTNET45 || DOTNET46
+                FormattedText measuredText = new FormattedText(text, _context.CultureInfo,
+                    stringFormat.Direction, typeFace, emSize, textBrush);
+#else
+                FormattedText measuredText = new FormattedText(text, _context.CultureInfo,
+                    stringFormat.Direction, typeFace, emSize, textBrush, _context.PixelsPerDip);
+#endif
+                AdjustAnchorForCharacterSpacing(ref ctp, ref alignment,
+                    measuredText.WidthIncludingTrailingWhitespace, text,
+                    hasLetterSpacing, letterSpacing, hasWordSpacing, wordSpacing, textPositions);
+            }
 
             //bool isRightToLeft = false;
             //var xmlLang = _textElement.XmlLang;
@@ -164,7 +185,7 @@ namespace SharpVectors.Renderers.Texts
 #endif
 
 //                    formattedText.FlowDirection = isRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-                    formattedText.TextAlignment = stringFormat.Alignment;
+                    formattedText.TextAlignment = alignment;
                     formattedText.Trimming      = stringFormat.Trimming;
 
                     if (textDecors != null && textDecors.Count != 0)
@@ -189,13 +210,7 @@ namespace SharpVectors.Renderers.Texts
                     float rotateAngle = (float)rotate;
                     if (textPosition != null)
                     {
-                        if (!isRotatePosOnly)
-                        {
-                            Point pt = textPosition.Value.Location;
-                            ctp.X = pt.X;
-                            ctp.Y = pt.Y;
-                        }
-                        rotateAngle = (float)textPosition.Value.Rotation;
+                        textPosition.Value.ApplyTo(ref ctp, ref rotateAngle);
                     }
                     Point textStart = ctp;
 
@@ -309,7 +324,7 @@ namespace SharpVectors.Renderers.Texts
                     stringFormat.Direction, typeFace, emSize, textBrush, _context.PixelsPerDip);
 #endif
 
-                formattedText.TextAlignment = stringFormat.Alignment;
+                formattedText.TextAlignment = alignment;
                 formattedText.Trimming      = stringFormat.Trimming;
 
 //                formattedText.FlowDirection = isRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
@@ -495,7 +510,7 @@ namespace SharpVectors.Renderers.Texts
                 }
             }
 
-            TextAlignment alignment = stringFormat.Alignment;
+            TextAlignment alignment = GetWpfTextAlignment(stringFormat);
 
             bool hasWordSpacing  = false;
             string wordSpaceText = element.GetAttribute("word-spacing");
@@ -515,15 +530,12 @@ namespace SharpVectors.Renderers.Texts
                 hasLetterSpacing = true;
             }
 
-            bool isRotatePosOnly = false;
-
             IList<WpfTextPosition> textPositions = null;
             int textPosCount = 0;
             if ((placement != null && placement.HasPositions))
             {
                 textPositions   = placement.Positions;
                 textPosCount    = textPositions.Count;
-                isRotatePosOnly = placement.IsRotateOnly;
             }
 
             var typeFace = new Typeface(fontFamily, fontStyle, fontWeight, fontStretch);
@@ -559,7 +571,7 @@ namespace SharpVectors.Renderers.Texts
                 for (int i = 0; i < text.Length; i++)
                 {
                     // Avoid rendering only spaces at the start of text run...
-                    if (i == 0 && startSpaces != 0)
+                    if (i == 0 && startSpaces != 0 && textPositions == null)
                     {
                         inputText = text.Substring(0, startSpaces + 1);
                         i += startSpaces;
@@ -584,7 +596,7 @@ namespace SharpVectors.Renderers.Texts
                     }
 
                     formattedText.Trimming      = stringFormat.Trimming;
-                    formattedText.TextAlignment = stringFormat.Alignment;
+                    formattedText.TextAlignment = alignment;
 
                     if (textDecors != null && textDecors.Count != 0)
                     {
@@ -608,13 +620,7 @@ namespace SharpVectors.Renderers.Texts
                     float rotateAngle = (float)rotate;
                     if (textPosition != null)
                     {
-                        if (!isRotatePosOnly)
-                        {
-                            Point pt = textPosition.Value.Location;
-                            ctp.X = pt.X;
-                            ctp.Y = pt.Y;
-                        }
-                        rotateAngle = (float)textPosition.Value.Rotation;
+                        textPosition.Value.ApplyTo(ref ctp, ref rotateAngle);
                     }
                     Point textStart = ctp;
 
@@ -841,6 +847,161 @@ namespace SharpVectors.Renderers.Texts
                     _drawContext.Pop();
                 }
             }
+        }
+
+        public double GetTextLengthScale(SvgTextContentElement element, string text)
+        {
+            if (element == null || string.IsNullOrEmpty(text) ||
+                element.LengthAdjust.AnimVal != (ushort)SvgLengthAdjust.SpacingAndGlyphs)
+            {
+                return 1;
+            }
+
+            ISvgAnimatedLength textLength = element.TextLength;
+            if (textLength == null || textLength.AnimVal == null || textLength.AnimVal.Value <= 0)
+            {
+                return 1;
+            }
+
+            double fontSize = GetComputedFontSize(element);
+            if (fontSize <= 0)
+            {
+                return 1;
+            }
+
+            WpfTextBuilder textBuilder = WpfTextBuilder.Create(
+                GetTextFontFamilyInfo(element), this.TextCulture, fontSize);
+            double naturalLength = textBuilder.MeasureText(element, text).Width;
+            if (naturalLength <= 0 || double.IsNaN(naturalLength) || double.IsInfinity(naturalLength))
+            {
+                return 1;
+            }
+
+            double scale = textLength.AnimVal.Value / naturalLength;
+            return double.IsNaN(scale) || double.IsInfinity(scale) || scale <= 0 ? 1 : scale;
+        }
+
+        public double GetTextLengthSpacing(SvgTextContentElement element, string text)
+        {
+            if (element == null || string.IsNullOrEmpty(text) || text.Length < 2 ||
+                element.LengthAdjust.AnimVal == (ushort)SvgLengthAdjust.SpacingAndGlyphs)
+            {
+                return 0;
+            }
+
+            ISvgAnimatedLength textLength = element.TextLength;
+            if (textLength == null || textLength.AnimVal == null || textLength.AnimVal.Value <= 0)
+            {
+                return 0;
+            }
+
+            double fontSize = GetComputedFontSize(element);
+            if (fontSize <= 0)
+            {
+                return 0;
+            }
+
+            WpfTextBuilder textBuilder = WpfTextBuilder.Create(
+                GetTextFontFamilyInfo(element), this.TextCulture, fontSize);
+            double naturalLength = textBuilder.MeasureText(element, text).Width;
+            if (naturalLength <= 0 || double.IsNaN(naturalLength) || double.IsInfinity(naturalLength))
+            {
+                return 0;
+            }
+
+            double spacing = (textLength.AnimVal.Value - naturalLength) / (text.Length - 1);
+            return double.IsNaN(spacing) || double.IsInfinity(spacing) ? 0 : spacing;
+        }
+
+        private static bool HasMultiplePositionedChunks(IList<WpfTextPosition> positions)
+        {
+            if (positions == null)
+            {
+                return false;
+            }
+
+            for (int i = 1; i < positions.Count; i++)
+            {
+                if (positions[i].HasX || positions[i].HasY)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static TextAlignment GetWpfTextAlignment(WpfTextStringFormat stringFormat)
+        {
+            TextAlignment alignment = stringFormat.Alignment;
+            if (stringFormat.Direction == FlowDirection.RightToLeft)
+            {
+                if (alignment == TextAlignment.Left)
+                {
+                    return TextAlignment.Right;
+                }
+                if (alignment == TextAlignment.Right)
+                {
+                    return TextAlignment.Left;
+                }
+            }
+
+            return alignment;
+        }
+
+        private static void AdjustAnchorForCharacterSpacing(ref Point ctp,
+            ref TextAlignment alignment, double textWidth, string text,
+            bool hasLetterSpacing, double letterSpacing, bool hasWordSpacing, double wordSpacing,
+            IList<WpfTextPosition> positions)
+        {
+            if (string.IsNullOrEmpty(text) || alignment == TextAlignment.Left)
+            {
+                return;
+            }
+
+            if (hasLetterSpacing)
+            {
+                textWidth += Math.Max(0, text.Length - 1) * letterSpacing;
+            }
+            if (hasWordSpacing)
+            {
+                for (int i = 0; i < text.Length; i++)
+                {
+                    if (char.IsWhiteSpace(text[i]))
+                    {
+                        textWidth += wordSpacing;
+                    }
+                }
+            }
+            if (double.IsNaN(textWidth) || double.IsInfinity(textWidth))
+            {
+                return;
+            }
+
+            double offset;
+            if (alignment == TextAlignment.Center)
+            {
+                offset = textWidth / 2;
+            }
+            else
+            {
+                offset = textWidth;
+            }
+
+            if (positions != null && positions.Count > 0 && positions[0].HasX)
+            {
+                WpfTextPosition firstPosition = positions[0];
+                Point location = firstPosition.Location;
+                location.X -= offset;
+                firstPosition.Location = location;
+                positions[0] = firstPosition;
+            }
+            else
+            {
+                ctp.X -= offset;
+            }
+
+            alignment = TextAlignment.Left;
         }
 
         #endregion
@@ -1443,7 +1604,7 @@ namespace SharpVectors.Renderers.Texts
 
         private void RenderText(WpfTextTuple textInfo, ref Point ctp, string text, double rotate, WpfTextPlacement placement)
         {
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrEmpty(text))
                 return;
 
             WpfFontFamilyInfo familyInfo     = textInfo.Item1;
@@ -1499,15 +1660,12 @@ namespace SharpVectors.Renderers.Texts
                 hasLetterSpacing = true;
             }
 
-            bool isRotatePosOnly = false;
-
             IList<WpfTextPosition> textPositions = null;
             int textPosCount = 0;
             if ((placement != null && placement.HasPositions))
             {
                 textPositions   = placement.Positions;
                 textPosCount    = textPositions.Count;
-                isRotatePosOnly = placement.IsRotateOnly;
             }
 
             WpfTextBuilder textBuilder = WpfTextBuilder.Create(familyInfo, this.TextCulture, emSize);
@@ -1515,11 +1673,19 @@ namespace SharpVectors.Renderers.Texts
 
             if (hasLetterSpacing || hasWordSpacing || textPositions != null)
             {
+                if (!HasMultiplePositionedChunks(textPositions) && alignment != TextAlignment.Left)
+                {
+                    textBuilder.TextAlignment = TextAlignment.Left;
+                    double textWidth = textBuilder.MeasureText(element, text).Width;
+                    AdjustAnchorForCharacterSpacing(ref ctp, ref alignment, textWidth, text,
+                        hasLetterSpacing, letterSpacing, hasWordSpacing, wordSpacing, textPositions);
+                }
+
                 for (int i = 0; i < text.Length; i++)
                 {
                     var nextText = new string(text[i], 1);
 
-                    textBuilder.TextAlignment = stringFormat.Alignment;
+                    textBuilder.TextAlignment = alignment;
                     textBuilder.Trimming      = stringFormat.Trimming;
 
                     if (textDecors != null && textDecors.Count != 0)
@@ -1544,13 +1710,7 @@ namespace SharpVectors.Renderers.Texts
                     float rotateAngle = (float)rotate;
                     if (textPosition != null)
                     {
-                        if (!isRotatePosOnly)
-                        {
-                            Point pt = textPosition.Value.Location;
-                            ctp.X = pt.X;
-                            ctp.Y = pt.Y;
-                        }
-                        rotateAngle = (float)textPosition.Value.Rotation;
+                        textPosition.Value.ApplyTo(ref ctp, ref rotateAngle);
                     }
                     Point textStart = ctp;
 
@@ -1571,7 +1731,7 @@ namespace SharpVectors.Renderers.Texts
                     }
 
                     //float bboxWidth = (float)formattedText.Width;
-                    double bboxWidth = textGeometry.Bounds.Width;
+                    double bboxWidth = textBuilder.Width;
                     if (alignment == TextAlignment.Center)
                         bboxWidth /= 2f;
                     else if (alignment == TextAlignment.Right)
@@ -1663,7 +1823,7 @@ namespace SharpVectors.Renderers.Texts
         private void RenderTextRun(WpfTextTuple textInfo, ref Point ctp,
             string text, double rotate, WpfTextPlacement placement)
         {
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrEmpty(text))
                 return;
 
             WpfFontFamilyInfo familyInfo     = textInfo.Item1;
@@ -1729,15 +1889,12 @@ namespace SharpVectors.Renderers.Texts
                 hasLetterSpacing = true;
             }
 
-            bool isRotatePosOnly = false;
-
             IList<WpfTextPosition> textPositions = null;
             int textPosCount = 0;
             if ((placement != null && placement.HasPositions))
             {
                 textPositions   = placement.Positions;
                 textPosCount    = textPositions.Count;
-                isRotatePosOnly = placement.IsRotateOnly;
             }
 
             WpfTextBuilder textBuilder = WpfTextBuilder.Create(familyInfo, this.TextCulture, emSize);
@@ -1774,7 +1931,7 @@ namespace SharpVectors.Renderers.Texts
                 for (int i = 0; i < text.Length; i++)
                 {
                     // Avoid rendering only spaces at the start of text run...
-                    if (i == 0 && startSpaces != 0)
+                    if (i == 0 && startSpaces != 0 && textPositions == null)
                     {
                         inputText = text.Substring(0, startSpaces + 1);
                         i += startSpaces;
@@ -1792,7 +1949,7 @@ namespace SharpVectors.Renderers.Texts
                     }
 
                     textBuilder.Trimming      = stringFormat.Trimming;
-                    textBuilder.TextAlignment = stringFormat.Alignment;
+                    textBuilder.TextAlignment = alignment;
 
                     if (textDecors != null && textDecors.Count != 0)
                     {
@@ -1816,13 +1973,7 @@ namespace SharpVectors.Renderers.Texts
                     float rotateAngle = (float)rotate;
                     if (textPosition != null)
                     {
-                        if (!isRotatePosOnly)
-                        {
-                            Point pt = textPosition.Value.Location;
-                            ctp.X = pt.X;
-                            ctp.Y = pt.Y;
-                        }
-                        rotateAngle = (float)textPosition.Value.Rotation;
+                        textPosition.Value.ApplyTo(ref ctp, ref rotateAngle);
                     }
                     Point textStart = ctp;
 
@@ -1843,7 +1994,7 @@ namespace SharpVectors.Renderers.Texts
                     }
 
                     //float bboxWidth = (float)formattedText.Width;
-                    double bboxWidth = textGeometry.Bounds.Width;
+                    double bboxWidth = textBuilder.Width;
                     if (alignment == TextAlignment.Center)
                         bboxWidth /= 2f;
                     else if (alignment == TextAlignment.Right)

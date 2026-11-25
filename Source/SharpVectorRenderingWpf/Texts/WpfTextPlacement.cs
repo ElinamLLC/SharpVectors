@@ -60,6 +60,26 @@ namespace SharpVectors.Renderers.Texts
             }
         }
 
+        public bool HasOnlyInitialCoordinates
+        {
+            get {
+                if (_positions == null || _positions.Count == 0 || !_positions[0].HasCoordinates)
+                {
+                    return false;
+                }
+
+                for (int i = 1; i < _positions.Count; i++)
+                {
+                    if (_positions[i].HasCoordinates)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+
         public Point Location
         {
             get {
@@ -100,185 +120,97 @@ namespace SharpVectors.Renderers.Texts
             ISvgLengthList dyValues = posElement.Dy.AnimVal;
             ISvgNumberList rValues  = posElement.Rotate.AnimVal;
 
-            bool requiresGlyphPositioning = false;
-            bool isXYGlyphPositioning     = false;
-            bool isDxyGlyphPositioning    = false;
-            bool isRotateGlyphPositioning = false;
+            uint xCount = isTextPath ? 0 : xValues.NumberOfItems;
+            uint yCount = yValues.NumberOfItems;
+            uint dxCount = isTextPath ? 0 : dxValues.NumberOfItems;
+            uint dyCount = dyValues.NumberOfItems;
+            uint rCount = rValues.NumberOfItems;
 
-            double xValue  = p.X;
-            double yValue  = p.Y;
+            double xValue = p.X;
+            double yValue = p.Y;
             double rValue  = 0;
             double dxValue = 0;
             double dyValue = 0;
 
-            WpfTextPlacement textPlacement = null;
-
-            if (xValues.NumberOfItems > 0 && isTextPath == false)
+            if (xCount > 0)
             {
-                if (xValues.NumberOfItems > 1)
-                {
-                    isXYGlyphPositioning     = true;
-                    requiresGlyphPositioning = true;
-                }
-
-                xValue = xValues.GetItem(xValues.NumberOfItems - 1).Value;
-                p.X = xValue;
+                xValue = xValues.GetItem(xCount - 1).Value;
             }
-            if (yValues.NumberOfItems > 0)
+            if (yCount > 0)
             {
-                if (yValues.NumberOfItems > 1)
-                {
-                    isXYGlyphPositioning     = true;
-                    requiresGlyphPositioning = true;
-                }
-
-                yValue = yValues.GetItem(yValues.NumberOfItems - 1).Value;
-                p.Y = yValue;
+                yValue = yValues.GetItem(yCount - 1).Value;
             }
-            if (dxValues.NumberOfItems > 0 && isTextPath == false)
+            if (dxCount > 0)
             {
-                if (dxValues.NumberOfItems > 1)
-                {
-                    isDxyGlyphPositioning    = true;
-                    requiresGlyphPositioning = true;
-                }
-
-                dxValue = dxValues.GetItem(dxValues.NumberOfItems - 1).Value;
-                p.X += dxValue;
+                dxValue = dxValues.GetItem(dxCount - 1).Value;
             }
-            if (dyValues.NumberOfItems > 0)
+            if (dyCount > 0)
             {
-                if (dyValues.NumberOfItems > 1)
-                {
-                    isDxyGlyphPositioning    = true;
-                    requiresGlyphPositioning = true;
-                }
-
-                dyValue = dyValues.GetItem(dyValues.NumberOfItems - 1).Value;
-                p.Y += dyValue;
+                dyValue = dyValues.GetItem(dyCount - 1).Value;
             }
-            if (rValues.NumberOfItems > 0)
+            if (rCount > 0)
             {
-                if (rValues.NumberOfItems > 1)
-                {
-                    isRotateGlyphPositioning = true;
-                    requiresGlyphPositioning = true;
-                }
-
                 // If the element contains more characters than the number of values specified 
                 // in the "rotate" attribute. In this case the last value specified in the "rotate" 
                 // attribute of the "tspan" must be applied to the remaining characters in the string.
-                rValue = rValues.GetItem(rValues.NumberOfItems - 1).Value;
+                rValue = rValues.GetItem(rCount - 1).Value;
             }
 
+            bool requiresGlyphPositioning = xCount > 1 || yCount > 1 || dxCount > 1 || dyCount > 1 || rCount > 0;
             if (requiresGlyphPositioning)
             {
-                uint xCount  = xValues.NumberOfItems;
-                uint yCount  = yValues.NumberOfItems;
-                uint dxCount = dxValues.NumberOfItems;
-                uint dyCount = dyValues.NumberOfItems;
-                uint rCount  = rValues.NumberOfItems;
+                uint itemCount = Math.Max(Math.Max(xCount, yCount), Math.Max(dxCount, dyCount));
+                itemCount = Math.Max(itemCount, rCount);
+                var textPositions = new List<WpfTextPosition>((int)itemCount);
+                bool isRotateOnly = xCount == 0 && yCount == 0 && dxCount == 0 && dyCount == 0;
 
-                List<WpfTextPosition> textPositions = null;
-
-                bool isRotateOnly = false;
-
-                if (isXYGlyphPositioning)
+                for (uint i = 0; i < itemCount; i++)
                 {
-                    uint itemCount = Math.Max(Math.Max(xCount, yCount), Math.Max(dxCount, dyCount));
-                    itemCount      = Math.Max(itemCount, rCount);
-                    textPositions  = new List<WpfTextPosition>((int)itemCount);
+                    bool hasX = i < xCount;
+                    bool hasY = i < yCount;
+                    bool hasDx = i < dxCount;
+                    bool hasDy = i < dyCount;
+                    bool hasRotation = rCount > 0;
+                    double xNext = hasX ? xValues.GetItem(i).Value : 0;
+                    double yNext = hasY ? yValues.GetItem(i).Value : 0;
+                    double dxNext = hasDx ? dxValues.GetItem(i).Value : 0;
+                    double dyNext = hasDy ? dyValues.GetItem(i).Value : 0;
+                    double rNext = i < rCount ? rValues.GetItem(i).Value : rValue;
 
-                    double xLast = 0;
-                    double yLast = 0;
-
-                    for (uint i = 0; i < itemCount; i++)
-                    {
-                        double xNext  = i < xCount ? xValues.GetItem(i).Value : xValue;
-                        double yNext  = i < yCount ? yValues.GetItem(i).Value : yValue;
-                        double rNext  = i < rCount ? rValues.GetItem(i).Value : rValue;
-                        double dxNext = i < dxCount ? dxValues.GetItem(i).Value : dxValue;
-                        double dyNext = i < dyCount ? dyValues.GetItem(i).Value : dyValue;
-
-                        if (i < xCount)
-                        {
-                            xLast = xNext;
-                        }
-                        else
-                        {
-                            xNext = xLast;
-                        }
-                        if (i < yCount)
-                        {
-                            yLast = yNext;
-                        }
-                        else
-                        {
-                            yNext = yLast;
-                        }
-
-                        WpfTextPosition textPosition = new WpfTextPosition(
-                            new Point(xNext + dxNext, yNext + dyNext), rNext);
-
-                        textPositions.Add(textPosition);
-                    }
-                }
-                else if (isDxyGlyphPositioning)
-                {
-                }
-                else if (isRotateGlyphPositioning)
-                {
-                    isRotateOnly   = true;
-                    uint itemCount = Math.Max(Math.Max(xCount, yCount), Math.Max(dxCount, dyCount));
-                    itemCount      = Math.Max(itemCount, rCount);
-                    textPositions  = new List<WpfTextPosition>((int)itemCount);
-
-                    for (uint i = 0; i < itemCount; i++)
-                    {
-                        double rNext = i < rCount ? rValues.GetItem(i).Value : rValue;
-
-                        WpfTextPosition textPosition = new WpfTextPosition(p, rNext);
-
-                        textPositions.Add(textPosition);
-                    }
+                    textPositions.Add(new WpfTextPosition(new Point(xNext, yNext),
+                        new Point(dxNext, dyNext), rNext, hasX, hasY, hasDx, hasDy, hasRotation));
                 }
 
-                if (textPositions != null && textPositions.Count != 0)
-                {
-                    textPlacement = new WpfTextPlacement(p, rValue, textPositions, isRotateOnly);
-                }
-                else
-                {
-                    textPlacement = new WpfTextPlacement(p, rValue);
-                }
+                return new WpfTextPlacement(p, rValue, textPositions, isRotateOnly);
             }
-            else
+
+            if (xCount > 0)
             {
-                textPlacement = new WpfTextPlacement(p, rValue);
+                p.X = xValue;
             }
+            if (yCount > 0)
+            {
+                p.Y = yValue;
+            }
+            p.X += dxValue;
+            p.Y += dyValue;
 
-            return textPlacement;
+            return new WpfTextPlacement(p, rValue);
         }
 
         public void UpdatePositions(string targetText)
         {
-            //if (string.IsNullOrWhiteSpace(targetText) || (_positions == null || _positions.Count == 0))
-            //{
-            //    return;
-            //}
+            if (string.IsNullOrEmpty(targetText) || _positions == null || _positions.Count == 0 ||
+                !_positions[_positions.Count - 1].HasRotation)
+            {
+                return;
+            }
 
-            //int posCount  = _positions.Count;
-            //int textCount = targetText.Length;
-
-            //if (textCount <= posCount)
-            //{
-            //    return;
-            //}
-            //WpfTextPosition textPos = new WpfTextPosition(_location, _rotation);
-            //for (int i = posCount; i < textCount; i++)
-            //{
-            //    _positions.Add(textPos);
-            //}
+            while (_positions.Count < targetText.Length)
+            {
+                _positions.Add(new WpfTextPosition(new Point(), new Point(), _rotation,
+                    false, false, false, false, true));
+            }
         }
 
         #endregion

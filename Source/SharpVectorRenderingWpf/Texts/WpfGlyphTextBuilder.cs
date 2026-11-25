@@ -362,17 +362,17 @@ namespace SharpVectors.Renderers.Texts
                 return new GeometryGroup();
             }
 
-//            bool isRightToLeft = false;
             var xmlLang = element.XmlLang;
-            if (!string.IsNullOrWhiteSpace(xmlLang))
+            if (WpfBidiText.ContainsHebrew(text))
             {
-                if (string.Equals(xmlLang, "ar", StringComparison.OrdinalIgnoreCase)      // Arabic language
-                    || string.Equals(xmlLang, "he", StringComparison.OrdinalIgnoreCase))  // Hebrew language
+                text = WpfBidiText.ReorderText(text, element.GetPropertyValue("direction"),
+                    element.GetPropertyValue("unicode-bidi"));
+            }
+            else if (!string.IsNullOrWhiteSpace(xmlLang))
+            {
+                if (string.Equals(xmlLang, "ar", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(xmlLang, "he", StringComparison.OrdinalIgnoreCase))
                 {
-//                    isRightToLeft = true;
-
-                    //                    this.BidiLevel = 1;
-
                     if (text.Length > 0)
                     {
                         char[] charArray = text.ToCharArray();
@@ -469,7 +469,15 @@ namespace SharpVectors.Renderers.Texts
                     decorationPos = baseline - _fontSize;
                     decorationThickness = this.OverlineThickness * _fontSize;
                 }
-                Rect bounds = new Rect(geomGroup.Bounds.Left, decorationPos, geomGroup.Bounds.Width, decorationThickness + 0.5);
+                Rect geometryBounds = geomGroup.Bounds;
+                double decorationLeft = geometryBounds.IsEmpty ? 0 : geometryBounds.Left;
+                double decorationWidth = geometryBounds.IsEmpty ? _textWidth : geometryBounds.Width;
+                if (decorationWidth <= 0 || double.IsNaN(decorationWidth) || double.IsInfinity(decorationWidth))
+                {
+                    continue;
+                }
+
+                Rect bounds = new Rect(decorationLeft, decorationPos, decorationWidth, decorationThickness + 0.5);
 
                 var rectGeom = new RectangleGeometry(bounds);
                 if (_buildPathGeometry)

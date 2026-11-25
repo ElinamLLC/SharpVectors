@@ -33,11 +33,6 @@ namespace SharpVectors.Dom.Svg
             }
         }
 
-        public override ISvgAnimatedEnumeration LengthAdjust
-        {
-            get { throw new NotImplementedException(); }
-        }
-
         public ISvgAnimatedLength StartOffset
         {
             get {

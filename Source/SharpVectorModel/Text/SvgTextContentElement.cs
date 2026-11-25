@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Xml;
 
 namespace SharpVectors.Dom.Svg
@@ -94,12 +95,21 @@ namespace SharpVectors.Dom.Svg
 
         public virtual ISvgAnimatedLength TextLength
         {
-            get { throw new NotImplementedException(); }
+            get {
+                return new SvgAnimatedLength(this, "textLength", SvgLengthDirection.Horizontal,
+                    SvgConstants.ValZero);
+            }
         }
 
         public virtual ISvgAnimatedEnumeration LengthAdjust
         {
-            get { throw new NotImplementedException(); }
+            get {
+                string value = GetAttribute("lengthAdjust");
+                SvgLengthAdjust lengthAdjust = string.Equals(value, "spacingAndGlyphs",
+                    StringComparison.OrdinalIgnoreCase) ? SvgLengthAdjust.SpacingAndGlyphs :
+                    SvgLengthAdjust.Spacing;
+                return new SvgAnimatedEnumeration((ushort)lengthAdjust);
+            }
         }
 
         protected SvgTextBaseElement OwnerTextElement
@@ -231,7 +241,95 @@ namespace SharpVectors.Dom.Svg
 
         public float GetSubStringLength(long charnum, long nchars)
         {
-            throw new NotImplementedException();
+            if (charnum < 0 || nchars < 0)
+            {
+                throw new DomException(DomExceptionType.IndexSizeErr);
+            }
+
+            string text = this.InnerText;
+            if (charnum > text.Length)
+            {
+                throw new DomException(DomExceptionType.IndexSizeErr);
+            }
+            if (nchars == 0)
+            {
+                return 0;
+            }
+
+            SvgFontElement font = GetSvgFont();
+            if (font == null)
+            {
+                throw new NotSupportedException("Text substring length requires rendered text metrics or an SVG font.");
+            }
+
+            int start = (int)charnum;
+            int end = start + (int)Math.Min(nchars, text.Length - start);
+            double fontSize = new SvgLength(CssConstants.PropFontSize, this,
+                SvgLengthDirection.Viewport, "10px").Value;
+            SvgFontFaceElement fontFace = font.FontFace;
+            double unitsPerEm = fontFace == null ? 1000 : fontFace.UnitsPerEm;
+            if (unitsPerEm <= 0)
+            {
+                throw new InvalidOperationException("The SVG font must have a positive units-per-em value.");
+            }
+
+            double advance = 0;
+            for (int index = 0; index < text.Length;)
+            {
+                SvgGlyphElement glyph = null;
+                int glyphLength = 0;
+                foreach (SvgGlyphElement candidate in font.Glyphs)
+                {
+                    string unicode = candidate.Unicode;
+                    if (!string.IsNullOrEmpty(unicode) && unicode.Length > glyphLength &&
+                        index + unicode.Length <= text.Length &&
+                        string.Compare(text, index, unicode, 0, unicode.Length, StringComparison.Ordinal) == 0)
+                    {
+                        glyph = candidate;
+                        glyphLength = unicode.Length;
+                    }
+                }
+
+                if (glyph == null)
+                {
+                    glyphLength = char.IsHighSurrogate(text[index]) && index + 1 < text.Length &&
+                        char.IsLowSurrogate(text[index + 1]) ? 2 : 1;
+                }
+
+                if (index < end && index + glyphLength > start)
+                {
+                    float glyphAdvance = glyph != null ? glyph.HorizAdvX :
+                        font.MissingGlyph != null ? font.MissingGlyph.HorizAdvX : font.HorizAdvX;
+                    advance += glyphAdvance * fontSize / unitsPerEm;
+                }
+
+                index += glyphLength;
+            }
+
+            return (float)advance;
+        }
+
+        private SvgFontElement GetSvgFont()
+        {
+            SvgDocument document = this.OwnerDocument as SvgDocument;
+            string fontFamily = GetPropertyValue(CssConstants.PropFontFamily);
+            if (document == null || string.IsNullOrWhiteSpace(fontFamily))
+            {
+                return null;
+            }
+
+            string[] fontFamilies = fontFamily.Split(',');
+            foreach (string familyValue in fontFamilies)
+            {
+                string family = familyValue.Trim().Trim('\'', '"');
+                IList<SvgFontElement> fonts = document.GetFonts(family);
+                if (fonts.Count > 0)
+                {
+                    return fonts[0];
+                }
+            }
+
+            return null;
         }
 
         public ISvgPoint GetStartPositionOfChar(long charnum)

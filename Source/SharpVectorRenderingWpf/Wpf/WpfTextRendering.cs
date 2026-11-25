@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Xml;
 using System.Threading;
 using System.Diagnostics;
@@ -41,6 +42,33 @@ namespace SharpVectors.Renderers.Wpf
         private WpfHorzTextRenderer _horzRenderer;
         private WpfVertTextRenderer _vertRenderer;
         private WpfPathTextRenderer _pathRenderer;
+        private List<TextRotationScope> _textRotationScopes;
+
+        private sealed class TextRotationScope
+        {
+            private readonly double[] _rotations;
+            private int _position;
+
+            public TextRotationScope(double[] rotations)
+            {
+                _rotations = rotations;
+            }
+
+            public double GetRotation(double inheritedRotation)
+            {
+                if (_rotations.Length == 0)
+                {
+                    return inheritedRotation;
+                }
+
+                return _rotations[Math.Min(_position, _rotations.Length - 1)];
+            }
+
+            public void Advance()
+            {
+                _position++;
+            }
+        }
 
         #endregion
 
@@ -256,6 +284,8 @@ namespace SharpVectors.Renderers.Wpf
             {
                 placement = null; // render it useless
             }
+            _textRotationScopes = new List<TextRotationScope>();
+            PushTextRotationScope(_textElement);
             string sBaselineShift    = _textElement.GetPropertyValue("baseline-shift").Trim();
             string alignmentBaseline = _textElement.GetPropertyValue("alignment-baseline").Trim();
 
@@ -435,7 +465,28 @@ namespace SharpVectors.Renderers.Wpf
                         //}
                         if (nodeType == XmlNodeType.Text)
                         {
-                            var nodeText = WpfTextRenderer.GetText(_textElement, child);
+                            if (string.IsNullOrWhiteSpace(child.Value))
+                            {
+                                if (_textElement.XmlSpace == "preserve" || isVertical ||
+                                    HasTextContentOnBothSides(nodeList, i))
+                                {
+                                    if (isVertical)
+                                    {
+                                        ctp.X -= shiftBy;
+                                        RenderVertTextRun(_textElement, ref ctp, Whitespace, rotate, placement, true);
+                                        ctp.X += shiftBy;
+                                    }
+                                    else
+                                    {
+                                        ctp.Y -= shiftBy;
+                                        RenderHorzTextRun(_textElement, ref ctp, Whitespace, rotate, placement, true);
+                                        ctp.Y += shiftBy;
+                                    }
+                                }
+                                continue;
+                            }
+
+                            var nodeText = GetTextWithNeighborSpacing(_textElement, child, nodeList, i);
                             if (i == (nodeCount - 1))
                             {
                                 // No need to render the last white space...
@@ -477,22 +528,7 @@ namespace SharpVectors.Renderers.Wpf
                             {
                                 continue;
                             }
-
-                                bool isAdded = false;
-                                if ((i + 1) < nodeCount - 1)
-                                {
-                                    XmlNode nextChild = nodeList[i + 1];
-                                    if (nextChild.NodeType == XmlNodeType.Whitespace)
-                                    {
-                                        isAdded = true;
-                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
-                                        i++;
-                                    }
-                                }
-                                if (!isAdded)
-                                {
-                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
-                                }
+                            AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
                             }
                             else if (string.Equals(nodeName, "a", comparer))
                             {
@@ -501,22 +537,7 @@ namespace SharpVectors.Renderers.Wpf
                             {
                                 continue;
                             }
-
-                                bool isAdded = false;
-                                if ((i + 1) < nodeCount - 1)
-                                {
-                                    XmlNode nextChild = nodeList[i + 1];
-                                    if (nextChild.NodeType == XmlNodeType.Whitespace)
-                                    {
-                                        isAdded = true;
-                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
-                                        i++;
-                                    }
-                                }
-                                if (!isAdded)
-                                {
-                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
-                                }
+                            AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
                             }
                             else if (string.Equals(nodeName, "textPath", comparer))
                             {
@@ -562,7 +583,8 @@ namespace SharpVectors.Renderers.Wpf
                     _isMeasuring = false;
                 }
 
-                bool textRendered = false;
+                _textRotationScopes.Clear();
+                PushTextRotationScope(_textElement);
 
                 for (int i = 0; i < nodeCount; i++)
                 {
@@ -575,7 +597,28 @@ namespace SharpVectors.Renderers.Wpf
 
                     if (nodeType == XmlNodeType.Text)
                     {
-                        var nodeText = WpfTextRenderer.GetText(_textElement, child);
+                        if (string.IsNullOrWhiteSpace(child.Value))
+                        {
+                            if (_textElement.XmlSpace == "preserve" || isVertical ||
+                                HasTextContentOnBothSides(nodeList, i))
+                            {
+                                if (isVertical)
+                                {
+                                    ctp.X -= shiftBy;
+                                    RenderVertTextRun(_textElement, ref ctp, Whitespace, rotate, placement, true);
+                                    ctp.X += shiftBy;
+                                }
+                                else
+                                {
+                                    ctp.Y -= shiftBy;
+                                    RenderHorzTextRun(_textElement, ref ctp, Whitespace, rotate, null, true);
+                                    ctp.Y += shiftBy;
+                                }
+                            }
+                            continue;
+                        }
+
+                        var nodeText = GetTextWithNeighborSpacing(_textElement, child, nodeList, i);
                         if (i == (nodeCount - 1)) 
                         {
                             // No need to render the last white space...
@@ -598,8 +641,11 @@ namespace SharpVectors.Renderers.Wpf
                             RenderHorzTextRun(_textElement, ref ctp, nodeText, rotate, placement);
                             ctp.Y += shiftBy;
                         }
+                        if (placement != null && placement.HasOnlyInitialCoordinates)
+                        {
+                            placement = null;
+                        }
 
-                        textRendered = true;
                     }
                     else if (nodeType == XmlNodeType.Element)
                     {
@@ -610,7 +656,6 @@ namespace SharpVectors.Renderers.Wpf
                             if (trefElement != null)
                             {
                                 AddTRefElementRun(trefElement, ref ctp, isVertical, false);
-                                textRendered = true;
                             }
                         }
                         else if (string.Equals(nodeName, "tspan", comparer))
@@ -621,23 +666,8 @@ namespace SharpVectors.Renderers.Wpf
                                 continue;
                             }
 
-                            bool isAdded = false;
-                            if ((i + 1) < nodeCount - 1)
-                            {
-                                XmlNode nextChild = nodeList[i + 1];
-                                if (nextChild.NodeType == XmlNodeType.Whitespace)
-                                {
-                                    isAdded = true;
-                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
-                                    i++;
-                                }
-                            }
-                            if (!isAdded)
-                            {
-                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
-                            }
+                            AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
 
-                            textRendered = true;
                         }
                         else if (string.Equals(nodeName, "a", comparer))
                         {
@@ -647,23 +677,8 @@ namespace SharpVectors.Renderers.Wpf
                                 continue;
                             }
 
-                            bool isAdded = false;
-                            if ((i + 1) < nodeCount - 1)
-                            {
-                                XmlNode nextChild = nodeList[i + 1];
-                                if (nextChild.NodeType == XmlNodeType.Whitespace)
-                                {
-                                    isAdded = true;
-                                    AddTextContentElementRun(textContentElement, ref ctp, isVertical, false, nextChild);
-                                    i++;
-                                }
-                            }
-                            if (!isAdded)
-                            {
-                                AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
-                            }
+                            AddTextContentElementRun(textContentElement, ref ctp, isVertical, false);
 
-                            textRendered = true;
                         }
                         else if (string.Equals(nodeName, "textPath", comparer))
                         {
@@ -671,7 +686,6 @@ namespace SharpVectors.Renderers.Wpf
                             if (textPathElement != null)
                             {
                                 RenderTextPath(textPathElement, ref ctp, rotate, placement);
-                                textRendered = false;
                             }
                         }
                         else if (string.Equals(nodeName, "altGlyph", comparer))
@@ -683,9 +697,11 @@ namespace SharpVectors.Renderers.Wpf
                             }
                         }
                     }
-                    else if (nodeType == XmlNodeType.Whitespace)
+                    else if (nodeType == XmlNodeType.Whitespace ||
+                        nodeType == XmlNodeType.SignificantWhitespace)
                     {
-                        if (textRendered)
+                        if (_textElement.XmlSpace == "preserve" || isVertical ||
+                            HasTextContentOnBothSides(nodeList, i))
                         {
                             if (isVertical)
                             {
@@ -696,15 +712,16 @@ namespace SharpVectors.Renderers.Wpf
                             else
                             {
                                 ctp.Y -= shiftBy;
-                                RenderHorzTextRun(_textElement, ref ctp, Whitespace, rotate, placement, true);
+                                RenderHorzTextRun(_textElement, ref ctp, Whitespace, rotate, null, true);
                                 ctp.Y += shiftBy;
                             }
 
-                            textRendered = false;
                         }
                     }
                 }
             }
+
+            _textRotationScopes.Clear();
 
             // Register this drawing with the Drawing-Document...
             if (_drawGroup != null)
@@ -950,6 +967,24 @@ namespace SharpVectors.Renderers.Wpf
             {
                 placement.UpdatePositions(targetText);
             }
+            placement = ApplyInheritedRotations(placement, targetText);
+
+            if (placement == null)
+            {
+                double spacing = _horzRenderer.GetTextLengthSpacing(element, targetText);
+                if (!spacing.Equals(0))
+                {
+                    placement = CreateTextLengthSpacingPlacement(targetText.Length, spacing);
+                }
+            }
+
+            double textLengthScale = _horzRenderer.GetTextLengthScale(element, targetText);
+            Point textStart = ctp;
+            if (!textLengthScale.Equals(1))
+            {
+                _drawContext.PushTransform(new ScaleTransform(textLengthScale, 1,
+                    textStart.X, textStart.Y));
+            }
 
             // Force conversion to path geometry for text with surrogate pair, XmlXamlWriter cannot handle the output
             bool isGeometryMode = _context.TextAsGeometry;
@@ -963,6 +998,12 @@ namespace SharpVectors.Renderers.Wpf
             }
             // Pass isWhitespace flag to the renderer so it knows not to reject whitespace-only text
             _horzRenderer.RenderText(element, ref ctp, targetText, rotate, placement);
+
+            if (!textLengthScale.Equals(1))
+            {
+                _drawContext.Pop();
+                ctp.X = textStart.X + (ctp.X - textStart.X) * textLengthScale;
+            }
 
             _context.TextAsGeometry = isGeometryMode;
         }
@@ -979,6 +1020,24 @@ namespace SharpVectors.Renderers.Wpf
             {
                 placement.UpdatePositions(text);
             }
+            placement = ApplyInheritedRotations(placement, text);
+
+            if (placement == null)
+            {
+                double spacing = _horzRenderer.GetTextLengthSpacing(element, text);
+                if (!spacing.Equals(0))
+                {
+                    placement = CreateTextLengthSpacingPlacement(text.Length, spacing);
+                }
+            }
+
+            double textLengthScale = _horzRenderer.GetTextLengthScale(element, text);
+            Point textStart = ctp;
+            if (!textLengthScale.Equals(1))
+            {
+                _drawContext.PushTransform(new ScaleTransform(textLengthScale, 1,
+                    textStart.X, textStart.Y));
+            }
 
             // Force conversion to path geometry for text with surrogate pair, XmlXamlWriter cannot handle the output
             bool isGeometryMode = _context.TextAsGeometry;
@@ -991,6 +1050,12 @@ namespace SharpVectors.Renderers.Wpf
                 }
             }
             _horzRenderer.RenderTextRun(element, ref ctp, text, rotate, placement);
+
+            if (!textLengthScale.Equals(1))
+            {
+                _drawContext.Pop();
+                ctp.X = textStart.X + (ctp.X - textStart.X) * textLengthScale;
+            }
 
             _context.TextAsGeometry = isGeometryMode;
         }
@@ -1013,6 +1078,7 @@ namespace SharpVectors.Renderers.Wpf
             {
                 placement.UpdatePositions(targetText);
             }
+            placement = ApplyInheritedRotations(placement, targetText);
             // Pass whitespace text to renderer
             _vertRenderer.RenderText(element, ref ctp, targetText, rotate, placement);
         }
@@ -1029,6 +1095,7 @@ namespace SharpVectors.Renderers.Wpf
             {
                 placement.UpdatePositions(text);
             }
+            placement = ApplyInheritedRotations(placement, text);
             _vertRenderer.RenderTextRun(element, ref ctp, text, rotate, placement);
         }
 
@@ -1050,6 +1117,92 @@ namespace SharpVectors.Renderers.Wpf
         #endregion
 
         #region TRef/TSpan Methods
+
+        private bool PushTextRotationScope(SvgTextContentElement element)
+        {
+            SvgTextPositioningElement positioningElement = element as SvgTextPositioningElement;
+            if (positioningElement == null)
+            {
+                return false;
+            }
+
+            ISvgNumberList rotations = positioningElement.Rotate.AnimVal;
+            if (rotations == null || rotations.NumberOfItems == 0)
+            {
+                return false;
+            }
+
+            var values = new double[rotations.NumberOfItems];
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = rotations.GetItem((uint)i).Value;
+            }
+
+            _textRotationScopes.Add(new TextRotationScope(values));
+            return true;
+        }
+
+        private void PopTextRotationScope(bool wasPushed)
+        {
+            if (wasPushed && _textRotationScopes != null && _textRotationScopes.Count > 0)
+            {
+                _textRotationScopes.RemoveAt(_textRotationScopes.Count - 1);
+            }
+        }
+
+        private WpfTextPlacement ApplyInheritedRotations(WpfTextPlacement placement, string text)
+        {
+            if (string.IsNullOrEmpty(text) || _textRotationScopes == null ||
+                _textRotationScopes.Count == 0)
+            {
+                return placement;
+            }
+
+            IList<WpfTextPosition> sourcePositions = placement != null ? placement.Positions : null;
+            var positions = new List<WpfTextPosition>(text.Length);
+            for (int i = 0; i < text.Length; i++)
+            {
+                double rotation = 0;
+                for (int j = 0; j < _textRotationScopes.Count; j++)
+                {
+                    rotation = _textRotationScopes[j].GetRotation(rotation);
+                }
+
+                WpfTextPosition position;
+                if (sourcePositions != null && i < sourcePositions.Count)
+                {
+                    position = sourcePositions[i].WithRotation(rotation);
+                }
+                else
+                {
+                    position = new WpfTextPosition(new Point(), new Point(), rotation,
+                        false, false, false, false, true);
+                }
+                positions.Add(position);
+
+                for (int j = 0; j < _textRotationScopes.Count; j++)
+                {
+                    _textRotationScopes[j].Advance();
+                }
+            }
+
+            Point location = placement != null ? placement.Location : new Point();
+            double defaultRotation = placement != null ? placement.Rotation : 0;
+            return new WpfTextPlacement(location, defaultRotation, positions, true);
+        }
+
+        private static WpfTextPlacement CreateTextLengthSpacingPlacement(int textLength, double spacing)
+        {
+            var positions = new List<WpfTextPosition>(textLength);
+            for (int i = 0; i < textLength; i++)
+            {
+                double dx = i == 0 ? 0 : spacing;
+                positions.Add(new WpfTextPosition(new Point(), new Point(dx, 0), 0,
+                    false, false, i != 0, false, false));
+            }
+
+            return new WpfTextPlacement(new Point(), 0, positions, false);
+        }
 
         private void AddAltGlyphElementRun(SvgAltGlyphElement element, ref Point ctp,
             bool isVertical, bool isSingleLine)
@@ -1110,6 +1263,7 @@ namespace SharpVectors.Renderers.Wpf
                     placement = null; // render it useless
                 }
             }
+            bool hasRotationScope = PushTextRotationScope(element);
 
             _textContext.PositioningEnd = new Point(ctp.X, ctp.Y);
 
@@ -1135,10 +1289,12 @@ namespace SharpVectors.Renderers.Wpf
                     this.RenderHorzTextRun(element, ref ctp, WpfTextRenderer.GetText(element), rotate, placement);
                 }
             }
+
+            PopTextRotationScope(hasRotationScope);
         }
 
         private void AddTextContentElementRun(SvgTextContentElement element, ref Point ctp,
-            bool isVertical, bool isSingleLine, XmlNode spaceNode = null)
+            bool isVertical, bool isSingleLine)
         {
             var nodeList = element.ChildNodes;
             int nodeCount = nodeList.Count;
@@ -1164,6 +1320,7 @@ namespace SharpVectors.Renderers.Wpf
                     placement = null; // render it useless
                 }
             }
+            bool hasRotationScope = PushTextRotationScope(element);
 
             _textContext.PositioningEnd = new Point(ctp.X, ctp.Y);
 
@@ -1213,24 +1370,15 @@ namespace SharpVectors.Renderers.Wpf
                     string textToRender;
                     if (isWhitespaceOnly)
                     {
-                        // Use original value to preserve whitespace for spacing
-                        textToRender = child.Value;
-                        if (i == (nodeCount - 1) && spaceNode != null)
-                        {
-                            textToRender = child.Value + spaceNode.Value;
-                        }
+                        bool isSeparator = HasTextContentOnBothSides(nodeList, i) ||
+                            (nodeCount == 1 && HasTextContentAroundElement(element));
+                        textToRender = element.XmlSpace == "preserve" || isVertical
+                            ? child.Value
+                            : isSeparator ? Whitespace : string.Empty;
                     }
                     else
                     {
-                        // Use GetText for normal text processing with whitespace normalization
-                        if (i == (nodeCount - 1) && spaceNode != null)
-                        {
-                            textToRender = WpfTextRenderer.GetText(element, child, spaceNode);
-                        }
-                        else
-                        {
-                            textToRender = WpfTextRenderer.GetText(element, child);
-                        }
+                        textToRender = GetTextWithNeighborSpacing(element, child, nodeList, i);
                     }
 
                     if (isVertical)
@@ -1264,7 +1412,203 @@ namespace SharpVectors.Renderers.Wpf
                         ctp.Y += shiftBy;
                     }
                 }
+                else if (child.NodeType == XmlNodeType.Element)
+                {
+                    string childName = child.Name;
+                    if (string.Equals(childName, "tspan", comparer) ||
+                        string.Equals(childName, "a", comparer))
+                    {
+                        SvgTextContentElement childText = child as SvgTextContentElement;
+                        if (childText != null)
+                        {
+                            AddTextContentElementRun(childText, ref ctp, isVertical, false);
+                        }
+                    }
+                    else if (string.Equals(childName, "tref", comparer))
+                    {
+                        SvgTRefElement trefElement = child as SvgTRefElement;
+                        if (trefElement != null)
+                        {
+                            AddTRefElementRun(trefElement, ref ctp, isVertical, false);
+                        }
+                    }
+                    else if (string.Equals(childName, "textPath", comparer))
+                    {
+                        SvgTextPathElement textPath = child as SvgTextPathElement;
+                        if (textPath != null)
+                        {
+                            RenderTextPath(textPath, ref ctp, rotate, placement);
+                        }
+                    }
+                    else if (string.Equals(childName, "altGlyph", comparer))
+                    {
+                        SvgAltGlyphElement altGlyph = child as SvgAltGlyphElement;
+                        if (altGlyph != null)
+                        {
+                            AddAltGlyphElementRun(altGlyph, ref ctp, isVertical, false);
+                        }
+                    }
+                }
             }
+
+            PopTextRotationScope(hasRotationScope);
+        }
+
+        private static bool HasTextContentOnBothSides(XmlNodeList nodes, int index)
+        {
+            XmlNode node = index >= 0 && index < nodes.Count ? nodes[index] : null;
+            bool isWhitespaceNode = node != null &&
+                (node.NodeType == XmlNodeType.Text || node.NodeType == XmlNodeType.Whitespace ||
+                 node.NodeType == XmlNodeType.SignificantWhitespace) &&
+                string.IsNullOrWhiteSpace(node.Value);
+            if (isWhitespaceNode && index > 0 && index < nodes.Count - 1 &&
+                IsAltGlyphElement(nodes[index - 1]) && IsAltGlyphElement(nodes[index + 1]))
+            {
+                return false;
+            }
+
+            return HasTextContentBefore(nodes, index) && HasTextContentAfter(nodes, index);
+        }
+
+        private static bool IsAltGlyphElement(XmlNode node)
+        {
+            return node.NodeType == XmlNodeType.Element &&
+                string.Equals(node.LocalName, "altGlyph", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool HasTextContentBefore(XmlNodeList nodes, int index)
+        {
+            for (int i = 0; i < index; i++)
+            {
+                if (HasNonWhitespaceText(nodes[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasTextContentAroundElement(XmlNode element)
+        {
+            XmlNode parent = element.ParentNode;
+            if (parent == null)
+            {
+                return false;
+            }
+
+            XmlNodeList siblings = parent.ChildNodes;
+            for (int i = 0; i < siblings.Count; i++)
+            {
+                if (ReferenceEquals(siblings[i], element))
+                {
+                    return HasTextContentOnBothSides(siblings, i) &&
+                        !HasAdjacentWhitespaceNode(siblings, i, -1) &&
+                        !HasAdjacentWhitespaceNode(siblings, i, 1);
+                }
+            }
+
+            return false;
+        }
+
+        private static bool HasTextContentAfter(XmlNodeList nodes, int index)
+        {
+            for (int i = index + 1; i < nodes.Count; i++)
+            {
+                if (HasNonWhitespaceText(nodes[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string GetTextWithNeighborSpacing(SvgTextContentElement element, XmlNode child,
+            XmlNodeList nodes, int index)
+        {
+            string text = WpfTextRenderer.GetText(element, child);
+            string source = child.Value;
+            if (element.XmlSpace == "preserve" || string.IsNullOrEmpty(source) ||
+                string.IsNullOrEmpty(text))
+            {
+                return text;
+            }
+
+            bool hasLeadingWhitespace = char.IsWhiteSpace(source[0]) || char.IsWhiteSpace(text[0]);
+            bool hasTrailingWhitespace = char.IsWhiteSpace(source[source.Length - 1]) ||
+                char.IsWhiteSpace(text[text.Length - 1]);
+            bool hasTextAroundElement = element.ParentNode is SvgTextContentElement &&
+                HasTextContentAroundElement(element);
+            text = text.Trim();
+            if (text.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            bool hasTextContentBefore = HasTextContentBefore(nodes, index) ||
+                (index == 0 && hasTextAroundElement);
+            bool hasTextContentAfter = HasTextContentAfter(nodes, index) ||
+                (index == nodes.Count - 1 && hasTextAroundElement);
+
+            if (hasLeadingWhitespace && hasTextContentBefore &&
+                !HasAdjacentWhitespaceNode(nodes, index, -1) &&
+                !char.IsWhiteSpace(text[0]))
+            {
+                text = Whitespace + text;
+            }
+            if (hasTrailingWhitespace && hasTextContentAfter &&
+                !HasAdjacentWhitespaceNode(nodes, index, 1) &&
+                !char.IsWhiteSpace(text[text.Length - 1]))
+            {
+                text += Whitespace;
+            }
+
+            return text;
+        }
+
+        private static bool HasAdjacentWhitespaceNode(XmlNodeList nodes, int index, int direction)
+        {
+            for (int i = index + direction; i >= 0 && i < nodes.Count; i += direction)
+            {
+                XmlNode node = nodes[i];
+                if (node.NodeType == XmlNodeType.Comment || node.NodeType == XmlNodeType.ProcessingInstruction)
+                {
+                    continue;
+                }
+
+                return (node.NodeType == XmlNodeType.Whitespace ||
+                    node.NodeType == XmlNodeType.SignificantWhitespace ||
+                    (node.NodeType == XmlNodeType.Text && string.IsNullOrWhiteSpace(node.Value)));
+            }
+
+            return false;
+        }
+
+        private static bool HasNonWhitespaceText(XmlNode node)
+        {
+            SvgTRefElement trefElement = node as SvgTRefElement;
+            if (trefElement != null)
+            {
+                return !string.IsNullOrWhiteSpace(WpfTextRenderer.GetText(trefElement));
+            }
+
+            if (node.NodeType == XmlNodeType.Text || node.NodeType == XmlNodeType.CDATA ||
+                node.NodeType == XmlNodeType.Whitespace ||
+                node.NodeType == XmlNodeType.SignificantWhitespace)
+            {
+                return !string.IsNullOrWhiteSpace(node.Value);
+            }
+
+            for (int i = 0; i < node.ChildNodes.Count; i++)
+            {
+                if (HasNonWhitespaceText(node.ChildNodes[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         #endregion

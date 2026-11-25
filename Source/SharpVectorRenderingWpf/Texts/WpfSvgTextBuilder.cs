@@ -416,7 +416,15 @@ namespace SharpVectors.Renderers.Texts
                     decorationPos = baseline - this.OverlinePosition * _emScale;
                     decorationThickness = this.OverlineThickness * _emScale;
                 }
-                Rect bounds = new Rect(geomGroup.Bounds.Left, decorationPos, geomGroup.Bounds.Width, decorationThickness + 0.5);
+                Rect geometryBounds = geomGroup.Bounds;
+                double decorationLeft = geometryBounds.IsEmpty ? 0 : geometryBounds.Left;
+                double decorationWidth = geometryBounds.IsEmpty ? _textWidth : geometryBounds.Width;
+                if (decorationWidth <= 0 || double.IsNaN(decorationWidth) || double.IsInfinity(decorationWidth))
+                {
+                    continue;
+                }
+
+                Rect bounds = new Rect(decorationLeft, decorationPos, decorationWidth, decorationThickness + 0.5);
 
                 var rectGeom = new RectangleGeometry(bounds);
                 if (_buildPathGeometry)
@@ -467,7 +475,8 @@ namespace SharpVectors.Renderers.Texts
                 xmlLang = element.XmlLang;
             }
 
-            _textIterator.Initialize(text, xmlLang);
+            _textIterator.Initialize(text, xmlLang, element.GetPropertyValue("direction"),
+                element.GetPropertyValue("unicode-bidi"));
 
             SvgGlyphElement prevGlyph = null;
             double xPos = 0;
@@ -1566,7 +1575,8 @@ namespace SharpVectors.Renderers.Texts
                 _attributes.Add(attribute);
             }
 
-            public abstract void Initialize(string inputText, string xmlLang);
+            public abstract void Initialize(string inputText, string xmlLang,
+                string direction, string unicodeBidi);
 
             public abstract string GetArabicForm(int index);
 
@@ -1675,16 +1685,17 @@ namespace SharpVectors.Renderers.Texts
                 base.AddAttribute(attribute);
             }
 
-            public override void Initialize(string inputText, string xmlLang)
+            public override void Initialize(string inputText, string xmlLang,
+                string direction, string unicodeBidi)
             {
                 bool isArabic = false;
+                bool isHebrew = WpfBidiText.ContainsHebrew(inputText);
 
                 var isRightToLeft = false;
                 if (!string.IsNullOrWhiteSpace(xmlLang))
                 {
-                    isArabic = string.Equals(xmlLang, "ar", StringComparison.OrdinalIgnoreCase);
-                    if (string.Equals(xmlLang, "ar", StringComparison.OrdinalIgnoreCase)      // Arabic language
-                        || string.Equals(xmlLang, "he", StringComparison.OrdinalIgnoreCase))  // Hebrew language
+                    isArabic = IsLanguage(xmlLang, "ar");
+                    if (IsLanguage(xmlLang, "ar") || IsLanguage(xmlLang, "he"))
                     {
                         isRightToLeft = true;
                     }
@@ -1700,7 +1711,7 @@ namespace SharpVectors.Renderers.Texts
                 }
 
                 char[] charArray = inputText.ToCharArray();
-                if (isRightToLeft || isArabic)
+                if (!isHebrew && (isRightToLeft || isArabic))
                 {
                     Array.Reverse(charArray);
                     _inputText = new string(charArray);
@@ -1712,6 +1723,14 @@ namespace SharpVectors.Renderers.Texts
 
                 if (_multiCharList == null || _multiCharList.Count == 0)
                 {
+                    if (isHebrew)
+                    {
+                        _isCharMode = false;
+                        _textList = WpfBidiText.GetTextElements(_inputText);
+                        WpfBidiText.ReorderTextElements(_textList, direction, unicodeBidi);
+                        return;
+                    }
+
                     _isCharMode = true;
 
                     if (isArabic)
@@ -1763,6 +1782,17 @@ namespace SharpVectors.Renderers.Texts
 
                     iStart++;
                 }
+
+                if (isHebrew)
+                {
+                    WpfBidiText.ReorderTextElements(_textList, direction, unicodeBidi);
+                }
+            }
+
+            private static bool IsLanguage(string language, string prefix)
+            {
+                return string.Equals(language, prefix, StringComparison.OrdinalIgnoreCase) ||
+                    language.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase);
             }
 
             private void BuildArabicForms()
