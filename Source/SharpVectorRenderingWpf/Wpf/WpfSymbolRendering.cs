@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Xml;
 using System.Diagnostics;
 
 using System.Windows;
@@ -88,104 +87,16 @@ namespace SharpVectors.Renderers.Wpf
                 context.Push(_drawGroup);
             }
 
-            SvgSymbolElement svgElm = (SvgSymbolElement)_svgElement;
-
-            double x      = Math.Round(svgElm.X.AnimVal.Value, 4);
-            double y      = Math.Round(svgElm.Y.AnimVal.Value, 4);
-            double width  = Math.Round(svgElm.Width.AnimVal.Value, 4);
-            double height = Math.Round(svgElm.Height.AnimVal.Value, 4);
-
-            Rect elmRect  = new Rect(x, y, width, height);
-
-            XmlNode parentNode = _svgElement.ParentNode;
-
-            ISvgFitToViewBox fitToView = svgElm as ISvgFitToViewBox;
-            if (fitToView != null)
+            SvgSymbolElement symbolElement = (SvgSymbolElement)_svgElement;
+            if (symbolElement.Width.AnimVal.Value <= 0 || symbolElement.Height.AnimVal.Value <= 0 ||
+                (symbolElement.HasAttribute("viewBox") && ((SvgRect)symbolElement.ViewBox.AnimVal).IsEmpty))
             {
-                ISvgAnimatedRect animRect = fitToView.ViewBox;
-                if (animRect != null)
-                {
-                    ISvgRect viewRect = animRect.AnimVal;
-                    if (viewRect != null)
-                    {
-                        Rect wpfViewRect = WpfConvert.ToRect(viewRect);
-                        if (!wpfViewRect.IsEmpty && wpfViewRect.Width > 0 && wpfViewRect.Height > 0)
-                        {
-                            elmRect = wpfViewRect;
-                        }
-                    }
-                }
+                _isRecursive = true;
             }
 
-            FitToViewbox(context, elmRect);
-
-            Transform transform = this.Transform;
-            if (transform != null)
+            if (this.Transform != null)
             {
-                _drawGroup.Transform = transform;
-            }
-
-            // Issue284: Only apply clipping when overflow property requires it.
-            // overflow="visible" or overflow="inherit" (resolved to visible) should NOT clip content.
-            // overflow="hidden" or overflow="scroll" should clip to the element's bounds.
-            if (this.ShouldClipOverflow() && !elmRect.IsEmpty && !elmRect.Width.Equals(0) && !elmRect.Height.Equals(0) 
-                && !elmRect.Equals(this.GetRootBounds()))
-            {
-                // Elements such as "pattern" are also rendered by this renderer, so we make sure we are
-                // dealing with the root SVG element...
-                if (parentNode != null && parentNode.NodeType == XmlNodeType.Document)
-                {
-                    if (context.IsResourceDictionary)
-                    {
-                        _drawGroup.ClipGeometry = WpfConvert.ToPath(elmRect);
-                    }
-                    else
-                    {
-                        _drawGroup.ClipGeometry = new RectangleGeometry(elmRect);
-                    }
-                }
-                else
-                {
-                    if (transform != null)
-                    {
-                        // We have already applied the transform, which will translate to the start point...
-                        if (transform is TranslateTransform)
-                        {
-                            //_drawGroup.ClipGeometry = new RectangleGeometry(
-                            //    new Rect(0, 0, elmRect.Width, elmRect.Height));
-                            if (context.IsResourceDictionary)
-                            {
-                                _drawGroup.ClipGeometry = WpfConvert.ToPath(new Rect(0, 0, elmRect.Width, elmRect.Height));
-                            }
-                            else
-                            {
-                                _drawGroup.ClipGeometry = new RectangleGeometry(new Rect(0, 0, elmRect.Width, elmRect.Height));
-                            }
-                        }
-                        else
-                        {
-                            if (context.IsResourceDictionary)
-                            {
-                                _drawGroup.ClipGeometry = WpfConvert.ToPath(elmRect);
-                            }
-                            else
-                            {
-                                _drawGroup.ClipGeometry = new RectangleGeometry(elmRect);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        if (context.IsResourceDictionary)
-                        {
-                            _drawGroup.ClipGeometry = WpfConvert.ToPath(elmRect);
-                        }
-                        else
-                        {
-                            _drawGroup.ClipGeometry = new RectangleGeometry(elmRect);
-                        }
-                    }
-                }
+                _drawGroup.Transform = this.Transform;
             }
         }
 
@@ -238,37 +149,20 @@ namespace SharpVectors.Renderers.Wpf
             context.Pop();
 
             DrawingGroup drawGroup = CreateOuterGroup();
-            if (drawGroup == null)
-            {
-                return;
-            }
 
             SvgSymbolElement symbolElement = (SvgSymbolElement)_svgElement;
 
             var transform = _drawGroup.Transform;
 
             Transform useTransform = null;
-
-            XmlNode childNode = _svgElement.FirstChild;
-            string childName = childNode.Name;
-            try
+            double x      = symbolElement.X.AnimVal.Value;
+            double y      = symbolElement.Y.AnimVal.Value;
+            double width  = symbolElement.Width.AnimVal.Value;
+            double height = symbolElement.Height.AnimVal.Value;
+            if (width > 0 && height > 0 && symbolElement.HasAttribute("viewBox"))
             {
-                // If none of the following attribute exists, an exception is thrown...
-                double x      = symbolElement.X.AnimVal.Value;
-                double y      = symbolElement.Y.AnimVal.Value;
-                double width  = symbolElement.Width.AnimVal.Value;
-                double height = symbolElement.Height.AnimVal.Value;
-                if (width > 0 && height > 0)
-                {
-                    Rect elementBounds = new Rect(x, y, width, height);
-
-                    useTransform = this.UseFitToViewbox(symbolElement, elementBounds);
-                }
-
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(ex.ToString());
+                Rect elementBounds = new Rect(x, y, width, height);
+                useTransform = this.UseFitToViewbox(symbolElement, elementBounds);
             }
 
             if (useTransform != null)
@@ -284,6 +178,11 @@ namespace SharpVectors.Renderers.Wpf
             }
 
             _drawGroup.Transform = transform;
+
+            if (drawGroup == null)
+            {
+                return;
+            }
 
             currentGroup = context.Peek();
             if (currentGroup == null || currentGroup.Children.Remove(_drawGroup) == false)
@@ -314,10 +213,10 @@ namespace SharpVectors.Renderers.Wpf
 
             double[] transformArray = spar.FitToViewBox(viewBox, rectToFit);
 
-            double translateX = Math.Round(transformArray[0], 4);
-            double translateY = Math.Round(transformArray[1], 4);
-            double scaleX     = Math.Round(transformArray[2], 4);
-            double scaleY     = Math.Round(transformArray[3], 4);
+            double translateX = Math.Round(transformArray[0], 6);
+            double translateY = Math.Round(transformArray[1], 6);
+            double scaleX     = Math.Round(transformArray[2], 6);
+            double scaleY     = Math.Round(transformArray[3], 6);
 
             Transform translateMatrix = null;
             Transform scaleMatrix = null;
@@ -379,37 +278,22 @@ namespace SharpVectors.Renderers.Wpf
             double y      = svgElm.Y.AnimVal.Value;
             double width  = svgElm.Width.AnimVal.Value;
             double height = svgElm.Height.AnimVal.Value;
-            if (width.Equals(0.0) || height.Equals(0.0))
+            if (width <= 0 || height <= 0)
             {
                 return drawGroup;
             }
 
             Rect clipRect = new Rect(x, y, width, height);
 
-            if (this.ShouldClipOverflow() && !clipRect.IsEmpty && !clipRect.Equals(this.GetRootBounds()))
+            if (this.ShouldClipOverflow() && !clipRect.IsEmpty)
             {
                 drawGroup = new DrawingGroup();
-                drawGroup.ClipGeometry = new RectangleGeometry(clipRect);
+                drawGroup.ClipGeometry = _context.IsResourceDictionary
+                    ? WpfConvert.ToPath(clipRect)
+                    : (Geometry)new RectangleGeometry(clipRect);
             }
 
             return drawGroup;
-        }
-
-        private Rect GetRootBounds()
-        {
-            if (_svgElement == null)
-            {
-                return Rect.Empty;
-            }
-            var rootSvg = _svgElement.OwnerSvgElement;
-
-            var viewBox = rootSvg.ViewBox;
-            if (viewBox != null && viewBox.AnimVal != null)
-            {
-                var svgRect = viewBox.AnimVal;
-                return new Rect(svgRect.X, svgRect.Y, svgRect.Width, svgRect.Height);
-            }
-            return Rect.Empty;
         }
 
         #endregion

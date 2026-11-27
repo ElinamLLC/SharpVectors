@@ -505,19 +505,11 @@ namespace SharpVectors.Renderers.Wpf
             }
 
             Rect bounds = _context.Bounds;
-
-            // Apply viewBox mode setting
             if (_context.Settings != null && _context.Settings.ViewBoxMode == ViewBoxMode.ComputedUnion)
             {
-                // v1.8.4+ behavior: use computed union of rendered bounds
-                bounds.Union(_drawGroup.Bounds);
-
-                if (_drawGroup.ClipGeometry != null)
-                {
-                    bounds.Union(_drawGroup.ClipGeometry.Bounds);
-                }
+                // Accumulated path bounds are in local coordinate systems; use the transformed drawing.
+                bounds = _drawGroup.Bounds;
             }
-            // else ViewBoxMode.Strict: use only the declared viewBox bounds from _context.Bounds
 
             if (bounds.IsEmpty || bounds.Width.Equals(0) || bounds.Height.Equals(0) || _context.Settings == null)
             {
@@ -533,7 +525,8 @@ namespace SharpVectors.Renderers.Wpf
 
                 if (Math.Round(ptTopLeft.X, 4) < 0 || Math.Round(ptTopLeft.Y, 4) < 0)
                 {
-                    TranslateTransform translate = new TranslateTransform(-ptTopLeft.X, -ptTopLeft.Y);
+                    TranslateTransform translate = new TranslateTransform(
+                        -Math.Min(0, ptTopLeft.X), -Math.Min(0, ptTopLeft.Y));
 
                     Transform transform = _drawGroup.Transform;
                     if (transform != null && !transform.Value.IsIdentity)

@@ -145,6 +145,8 @@ namespace SharpVectors.Dom.Svg
                         scaleX = Math.Max(scaleX, scaleY);
 
                     scaleY = scaleX;
+                    translateX = rectToFit.X - viewBox.X * scaleX;
+                    translateY = rectToFit.Y - viewBox.Y * scaleY;
 
                     if (_alignment == SvgPreserveAspectRatioType.XMidYMax ||
                       _alignment == SvgPreserveAspectRatioType.XMidYMid ||
@@ -158,7 +160,7 @@ namespace SharpVectors.Dom.Svg
                       _alignment == SvgPreserveAspectRatioType.XMaxYMin)
                     {
                         // align to the right X
-                        translateX = (rectToFit.Width - viewBox.Width * scaleX);
+                        translateX += rectToFit.Width - viewBox.Width * scaleX;
                     }
 
                     if (_alignment == SvgPreserveAspectRatioType.XMaxYMid ||
@@ -173,13 +175,13 @@ namespace SharpVectors.Dom.Svg
                       _alignment == SvgPreserveAspectRatioType.XMinYMax)
                     {
                         // align to the bottom Y
-                        translateY = (rectToFit.Height - viewBox.Height * scaleY);
+                        translateY += rectToFit.Height - viewBox.Height * scaleY;
                     }
                 }
                 else
                 {
-                    translateX = -viewBox.X * scaleX;
-                    translateY = -viewBox.Y * scaleY;
+                    translateX = rectToFit.X - viewBox.X * scaleX;
+                    translateY = rectToFit.Y - viewBox.Y * scaleY;
                 }
             }
 
