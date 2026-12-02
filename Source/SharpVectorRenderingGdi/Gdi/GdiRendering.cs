@@ -737,26 +737,27 @@ namespace SharpVectors.Renderers.Gdi
                         {
                             CalculatedArcValues calcValues = pathArc.GetCalculatedArcValues();
 
-                            GraphicsPath subPath = new GraphicsPath();
-                            subPath.StartFigure();
-                            subPath.AddArc((float)(calcValues.Cx - calcValues.CorrRx),
-                                (float)(calcValues.Cy - calcValues.CorrRy),
-                                (float)calcValues.CorrRx * 2, (float)calcValues.CorrRy * 2,
-                                (float)calcValues.AngleStart, (float)calcValues.AngleExtent);
+                            using (GraphicsPath subPath = new GraphicsPath())
+                            using (Matrix matrix = new Matrix())
+                            {
+                                subPath.AddArc((float)(calcValues.Cx - calcValues.CorrRx),
+                                    (float)(calcValues.Cy - calcValues.CorrRy),
+                                    (float)calcValues.CorrRx * 2, (float)calcValues.CorrRy * 2,
+                                    (float)calcValues.AngleStart, (float)calcValues.AngleExtent);
 
-                            Matrix matrix = new Matrix();
-                            matrix.Translate(-(float)calcValues.Cx, -(float)calcValues.Cy);
-                            subPath.Transform(matrix);
+                                matrix.Translate(-(float)calcValues.Cx, -(float)calcValues.Cy);
+                                subPath.Transform(matrix);
 
-                            matrix = new Matrix();
-                            matrix.Rotate((float)pathArc.Angle);
-                            subPath.Transform(matrix);
+                                matrix.Reset();
+                                matrix.Rotate((float)pathArc.Angle);
+                                subPath.Transform(matrix);
 
-                            matrix = new Matrix();
-                            matrix.Translate((float)calcValues.Cx, (float)calcValues.Cy);
-                            subPath.Transform(matrix);
+                                matrix.Reset();
+                                matrix.Translate((float)calcValues.Cx, (float)calcValues.Cy);
+                                subPath.Transform(matrix);
 
-                            gp.AddPath(subPath, true);
+                                gp.AddBeziers(subPath.PathPoints);
+                            }
                         }
 
                         lastPoint = ptXY;
