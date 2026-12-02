@@ -756,7 +756,7 @@ namespace SharpVectors.Renderers.Gdi
                             matrix.Translate((float)calcValues.Cx, (float)calcValues.Cy);
                             subPath.Transform(matrix);
 
-                            gp.AddPath(subPath, true);
+                            gp.AddBeziers(subPath.PathPoints);
                         }
 
                         lastPoint = ptXY;
