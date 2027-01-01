@@ -566,7 +566,7 @@ namespace SharpVectors.Dom.Css
             }
             else
             {
-                str = str.ToLower();
+                str = str.ToLowerInvariant();
 
                 // fix a difference in the Windows color table
                 str = str.Replace("grey", "gray");
@@ -756,7 +756,7 @@ namespace SharpVectors.Dom.Css
 
             public static ColorRGBA FromHsl(string hue, string saturation, string lightness, string alpha = null)
             {
-                hue        = hue.ToLower();
+                hue        = hue.ToLowerInvariant();
                 saturation = saturation.TrimEnd('%');
                 lightness  = lightness.TrimEnd('%');
 
@@ -796,25 +796,25 @@ namespace SharpVectors.Dom.Css
                 double h = 0;
                 if (string.IsNullOrWhiteSpace(hueUnit) || string.Equals(hueUnit, "deg", StringComparison.Ordinal))  // Degrees
                 {
-                    h = double.Parse(hue) / 360.0;
+                    h = double.Parse(hue, NumberStyles.Float, CultureInfo.InvariantCulture) / 360.0;
                 }
                 else if (string.Equals(hueUnit, "rad", StringComparison.Ordinal))  // Radian
                 {
-                    h = Math.Round(double.Parse(hue) * 180 / Math.PI, 2) / 360.0;
+                    h = Math.Round(double.Parse(hue, NumberStyles.Float, CultureInfo.InvariantCulture) * 180 / Math.PI, 2) / 360.0;
                 }
                 else if (string.Equals(hueUnit, "grad", StringComparison.Ordinal) ||
                     string.Equals(hueUnit, "gon", StringComparison.Ordinal) ||
                     string.Equals(hueUnit, "g", StringComparison.Ordinal))  // Gradian
                 {
-                    h = Math.Round(double.Parse(hue) * 180 / 200, 2) / 360.0;
+                    h = Math.Round(double.Parse(hue, NumberStyles.Float, CultureInfo.InvariantCulture) * 180 / 200, 2) / 360.0;
                 }
                 else if (string.Equals(hueUnit, "turn", StringComparison.Ordinal))  // Turns
                 {
-                    h = double.Parse(hue);
+                    h = double.Parse(hue, NumberStyles.Float, CultureInfo.InvariantCulture);
                 }
 
-                double s = double.Parse(saturation) / 100.0;
-                double l = double.Parse(lightness) / 100.0;
+                double s = double.Parse(saturation, NumberStyles.Float, CultureInfo.InvariantCulture) / 100.0;
+                double l = double.Parse(lightness, NumberStyles.Float, CultureInfo.InvariantCulture) / 100.0;
 
                 int a = -1;
                 if (!string.IsNullOrWhiteSpace(alpha))
@@ -822,11 +822,11 @@ namespace SharpVectors.Dom.Css
                     double alphaValue = -1;
                     if (alpha.EndsWith("%", StringComparison.OrdinalIgnoreCase))
                     {
-                        alphaValue = double.Parse(alpha.TrimEnd('%')) / 100.0;
+                        alphaValue = double.Parse(alpha.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture) / 100.0;
                     }
                     else
                     {
-                        alphaValue = double.Parse(alpha);
+                        alphaValue = double.Parse(alpha, NumberStyles.Float, CultureInfo.InvariantCulture);
                     }
                     if (alphaValue >= 0 && alphaValue <= 1)
                     {
